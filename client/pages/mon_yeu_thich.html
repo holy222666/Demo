@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#002842">
+  <title>Món yêu thích – Fiabesco Palace</title>
+  <meta name="description" content="Danh sách món ăn bạn đã lưu tại Fiabesco Palace.">
+  <link rel="icon" href="../assets/template-20261120T115451Z-1-001 - Copy/template/Logo (remove backround).png">
+  <link rel="stylesheet" href="../css/global.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/pc-components.css">
+  <link rel="stylesheet" href="../css/pages/mon_yeu_thich.css">
+  <link rel="stylesheet" href="../css/github-sync.css">
+  <link rel="stylesheet" href="../css/popups.css">
+</head>
+<body data-design-system="fiabesco-github" data-page="mon_yeu_thich">
+  <!-- Frame: PC – 02b Món yêu thích -->
+  <header data-header></header>
+  <main class="site-main container fav" id="noi-dung-chinh">
+    <div class="fav__head" id="fav-head">
+      <div class="stack" style="gap:8px">
+        <nav class="crumb crumb--dark" aria-label="Đường dẫn"><a href="trang_chu.html">Trang chủ</a><span class="sep">/</span><span class="cur">Món yêu thích</span></nav>
+        <h1 class="t-h1">Món yêu thích</h1>
+        <p class="t-body c-gray" id="fav-sub">8 món bạn đã lưu · Bấm ♥ để bỏ khỏi danh sách</p>
+      </div>
+      <button class="btn btn--navy" type="button" id="fav-all">Thêm tất cả vào giỏ <i data-icon="shopping-cart"></i></button>
+    </div>
+
+    <section class="fav__list" id="fav-list" aria-labelledby="fav-head">
+      <div class="fav__chips" id="fav-chips" role="tablist" aria-label="Lọc theo danh mục"></div>
+      <div class="fav__grid" id="fav-grid"></div>
+      <p class="fav__tip"><i data-icon="heart"></i><span id="fav-tip">Danh sách yêu thích được lưu theo tài khoản — <button type="button" class="c-wine" data-pp="login">đăng nhập</button> để xem trên mọi thiết bị.</span></p>
+    </section>
+
+    <!-- Frame: PC – 02c Yêu thích – Trống -->
+    <section class="fav__empty" id="fav-empty" hidden>
+      <div class="empty-card card">
+        <img src="../assets/template-20261120T115451Z-1-001 - Copy/template/empty-state-cat-box.png" alt="" width="360">
+        <h2 class="t-h2">Chưa có món yêu thích</h2>
+        <p class="t-body-l c-gray">Hãy thêm món yêu thích của bạn vào nhé! Bấm ♥ trên thẻ món để lưu lại.</p>
+        <div class="row" style="gap:12px;flex-wrap:wrap;justify-content:center"><a class="btn btn--navy" href="thuc_don.html">Quay lại thực đơn <i data-icon="arrow-right"></i></a><a class="btn btn--outline" href="thuc_don.html#combo-block">Xem combo tiết kiệm</a></div>
+      </div>
+      <h2 class="t-h3">Gợi ý cho bạn</h2>
+      <div class="fav__grid" id="fav-suggest"></div>
+    </section>
+  </main>
+  <footer data-footer></footer>
+  <script src="../js/icons.js"></script>
+  <script src="../js/data.js"></script>
+  <script src="../js/data/mon_an.js"></script>
+  <script src="../js/main.js"></script>
+  <script src="../js/popups.js"></script>
+  <script src="../js/pages/mon_yeu_thich.js"></script>
+</body>
+</html>

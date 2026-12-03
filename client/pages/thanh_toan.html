@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#002842">
+  <title>Thanh toán – Fiabesco Palace</title>
+  <link rel="icon" href="../assets/template-20261120T115451Z-1-001 - Copy/template/Logo (remove backround).png">
+  <link rel="stylesheet" href="../css/global.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/pc-components.css">
+  <link rel="stylesheet" href="../css/pages/thanh_toan.css">
+  <link rel="stylesheet" href="../css/github-sync.css">
+  <link rel="stylesheet" href="../css/popups.css">
+</head>
+<body data-design-system="fiabesco-github" data-page="thanh_toan">
+  <!-- Frame: PC – 05 Thanh toán (+ E08 ngoài vùng giao, E10 lỗi nhập, E11 thanh toán thất bại) -->
+  <header data-header></header>
+  <main class="site-main container order">
+    <div class="order__head">
+      <div class="stack" style="gap:8px"><a class="back-link" href="gio_hang.html"><i data-icon="arrow-left"></i>Quay lại giỏ hàng</a><h1 class="t-h1">Thanh toán</h1></div>
+      <div class="steps"><span class="steps__item is-done"><span class="steps__dot"><i data-icon="check"></i></span>Giỏ hàng</span><span class="steps__line is-on"></span><span class="steps__item is-current"><span class="steps__dot">2</span>Thanh toán</span><span class="steps__line"></span><span class="steps__item"><span class="steps__dot">3</span>Hoàn tất</span></div>
+    </div>
+
+    <form class="order__cols" id="co" novalidate>
+      <div class="order__left" style="gap:24px">
+        <section class="co-card card">
+          <h2 class="num-title t-h4"><b>1</b>Thông tin nhận hàng</h2>
+          <div class="alert err-sum" id="err-sum"><i data-icon="alert-triangle"></i><strong class="c-wine" style="font:600 15px/1.4 var(--f-sans)" id="err-text">Có 3 thông tin cần kiểm tra lại trước khi thanh toán.</strong></div>
+          <div class="co-grid">
+            <label class="field" data-f="name"><span class="field__label" data-l="Họ và tên *">Họ và tên *</span><span class="field__box"><input name="name" placeholder="Nguyễn Minh Anh" autocomplete="name"></span></label>
+            <label class="field" data-f="phone"><span class="field__label" data-l="Số điện thoại *">Số điện thoại *</span><span class="field__box"><input name="phone" type="tel" placeholder="0901 234 567" autocomplete="tel"></span></label>
+          </div>
+          <div class="co-grid">
+            <label class="field" data-f="email"><span class="field__label" data-l="Email">Email</span><span class="field__box"><input name="email" type="email" placeholder="minhanh@gmail.com" autocomplete="email"></span></label>
+            <label class="field"><span class="field__label">Tòa nhà / Căn hộ</span><span class="field__box"><input name="apt" placeholder="Lầu 5, phòng 502"></span></label>
+          </div>
+          <!-- Địa chỉ giao hàng: số nhà/đường + tỉnh/thành + khu vực cũ (gợi ý) + phường/xã hiện hành -->
+          <fieldset class="addr" id="addr-block">
+            <legend class="field__label addr__legend">Địa chỉ giao hàng *</legend>
+            <div class="field" data-f="street">
+              <label class="field__label" for="co-street">Số nhà, tên đường *</label>
+              <span class="field__box"><input id="co-street" name="street" placeholder="Ví dụ: 123 Nguyễn Huệ" autocomplete="address-line1" required aria-required="true" aria-describedby="err-street"></span>
+              <span class="field__error" id="err-street" role="alert"></span>
+            </div>
+            <div class="co-grid">
+              <div class="field" data-f="province">
+                <label class="field__label" for="co-province">Tỉnh/Thành phố *</label>
+                <span class="field__box addr__select"><select id="co-province" name="province" required aria-required="true" aria-describedby="err-province"><option value="HCM">TP. Hồ Chí Minh</option></select></span>
+                <span class="field__error" id="err-province" role="alert"></span>
+              </div>
+              <div class="field" data-f="area">
+                <label class="field__label" for="co-area">Quận/Huyện cũ (khu vực giao hàng)</label>
+                <span class="field__box addr__select"><select id="co-area" name="area" aria-describedby="hint-area"><option value="">Tất cả khu vực</option></select></span>
+                <span class="field__hint" id="hint-area">Chỉ để lọc nhanh và hỗ trợ giao hàng, không phải đơn vị hành chính hiện hành.</span>
+              </div>
+            </div>
+            <div class="field" data-f="ward">
+              <label class="field__label" for="co-ward">Phường/Xã *</label>
+              <span class="field__box addr__select"><select id="co-ward" name="ward" required aria-required="true" aria-describedby="hint-ward err-ward"><option value="">Chọn phường/xã</option></select></span>
+              <span class="field__hint" id="hint-ward">Tên theo đơn vị hành chính hiện hành. Một phường mới có thể gồm nhiều khu vực cũ — nếu không thấy, hãy chọn “Tất cả khu vực”.</span>
+              <span class="field__error" id="err-ward" role="alert"></span>
+            </div>
+          </fieldset>
+          <div class="alert alert--gold pickup-note" id="pickup-note" hidden><i data-icon="location-pin"></i><span class="t-body-s">Bạn chọn <strong>tự đến lấy</strong> tại chi nhánh 102 Tôn Dật Tiên (khu vực Quận 7 cũ) — không cần địa chỉ giao hàng.</span><button type="button" class="pickup-note__undo" id="pickup-undo">Giao tận nơi</button></div>
+          <a class="map-link" href="lien_he.html"><i data-icon="location-pin"></i>Chọn vị trí trên bản đồ · Cách nhà hàng 2,4 km</a>
+        </section>
+
+        <section class="co-card card">
+          <h2 class="num-title t-h4"><b>2</b>Thời gian nhận món</h2>
+          <div class="choice-row" id="when">
+            <button type="button" class="choice is-active" data-when="now"><span class="radio"></span><i data-icon="delivery-truck"></i><span><strong>Giao ngay</strong><small>Dự kiến 30 – 40 phút</small></span></button>
+            <button type="button" class="choice" data-when="later"><span class="radio"></span><i data-icon="calendar"></i><span><strong>Hẹn giờ giao</strong><small>Chọn khung giờ trong ngày</small></span></button>
+          </div>
+          <div class="sched" id="sched"><button type="button" class="chip">11:00 – 11:30</button><button type="button" class="chip">12:00 – 12:30</button><button type="button" class="chip is-active">18:00 – 18:30</button><button type="button" class="chip">19:00 – 19:30</button><button type="button" class="chip">20:00 – 20:30</button></div>
+        </section>
+
+        <section class="co-card card" id="pay-card">
+          <h2 class="num-title t-h4"><b>3</b>Phương thức thanh toán</h2>
+          <div class="pay-list" id="pays">
+            <button type="button" class="pay is-active" data-pay="ZaloPay" data-bonus="10000"><span class="radio"></span><span class="pay__logo"><img src="../assets/template-20261120T115451Z-1-001 - Copy/template/payment-zalopay.png" alt="ZaloPay"></span><span class="pay__text"><strong>Ví ZaloPay</strong><small>Liên kết ví, thanh toán 1 chạm</small></span><span class="pill pill--wine">Giảm 10k</span></button>
+            <button type="button" class="pay" data-pay="VietQR"><span class="radio"></span><span class="pay__logo"><img src="../assets/template-20261120T115451Z-1-001 - Copy/template/payment-vietqr.png" alt="VietQR"></span><span class="pay__text"><strong>Chuyển khoản VietQR</strong><small>Quét mã QR từ mọi ứng dụng ngân hàng</small></span></button>
+            <button type="button" class="pay" data-pay="Thẻ quốc tế"><span class="radio"></span><span class="pay__logo"><img src="../assets/template-20261120T115451Z-1-001 - Copy/template/payment-visa-mastercard.png" alt="VISA / Mastercard"></span><span class="pay__text"><strong>Thẻ VISA / Mastercard</strong><small>Thẻ tín dụng &amp; ghi nợ quốc tế</small></span></button>
+            <button type="button" class="pay" data-pay="Apple Pay"><span class="radio"></span><span class="pay__logo"><img src="../assets/template-20261120T115451Z-1-001 - Copy/template/payment-apple-pay.png" alt="Apple Pay"></span><span class="pay__text"><strong>Apple Pay</strong><small>Thanh toán bằng Face ID / Touch ID</small></span></button>
+            <button type="button" class="pay" data-pay="Tiền mặt"><span class="radio"></span><span class="pay__logo"><img src="../assets/template-20261120T115451Z-1-001 - Copy/template/payment-cash.png" alt="Tiền mặt"></span><span class="pay__text"><strong>Tiền mặt khi nhận hàng</strong><small>Vui lòng chuẩn bị tiền lẻ</small></span></button>
+          </div>
+        </section>
+      </div>
+
+      <aside class="summary card">
+        <div class="between"><h2 class="t-h4" id="count">Đơn hàng (3 món)</h2><a class="c-wine" style="font:600 14px/1.4 var(--f-sans)" href="gio_hang.html">Sửa</a></div>
+        <div class="stack" style="gap:18px" id="lines"></div>
+        <hr class="divider">
+        <div class="sum-row"><span>Tạm tính</span><span id="sub"></span></div>
+        <div class="sum-row"><span>Phí giao hàng</span><span id="fee"></span></div>
+        <div class="sum-row" id="row-coupon"><span id="coupon-name">Mã FREESHIP</span><span class="c-green" id="disc"></span></div>
+        <div class="sum-row" id="row-bonus"><span>Ưu đãi ZaloPay</span><span class="c-green">−10.000 VND</span></div>
+        <hr class="divider">
+        <div class="between"><span class="t-title">Tổng thanh toán</span><span class="t-price-l c-wine" id="total"></span></div>
+        <div class="ship-to" id="ship-to" hidden><span class="t-caption c-gray">Giao đến</span><span class="t-body-s" id="ship-to-text"></span><span class="t-caption c-gray" id="ship-to-area" hidden></span></div>
+        <div class="terms" id="terms"><label class="checkbox"><input type="checkbox" name="terms" checked><span class="checkbox__box"><i data-icon="check"></i></span><span class="t-caption c-gray">Tôi đồng ý với Điều khoản dịch vụ và Chính sách đổi trả của Fiabesco Palace.</span></label></div>
+        <button class="btn btn--wine btn--block" type="submit" id="pay-btn">Xác nhận &amp; thanh toán</button>
+        <div class="secure"><i data-icon="lock"></i>Mã hóa SSL 256-bit · Không lưu thông tin thẻ</div>
+      </aside>
+    </form>
+  </main>
+  <footer data-footer></footer>
+  <script src="../js/icons.js"></script>
+  <script src="../js/data.js"></script>
+  <script src="../js/data/mon_an.js"></script>
+  <script src="../js/data/dia_chi_tphcm.js"></script>
+  <script src="../js/main.js"></script>
+  <script src="../js/popups.js"></script>
+  <script src="../js/pages/thanh_toan.js"></script>
+</body>
+</html>

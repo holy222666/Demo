@@ -1,0 +1,125 @@
+/* =====================================================================
+   Tuyển dụng – Luồng Tuyển dụng (Lam)
+   Figma "★ TỔNG HỢP LUỒNG" › 11 · TUYỂN DỤNG (4 màn Mobile 402px).
+   PC: danh sách vị trí + khối "Vì sao chọn Fiabesco?" chia 2 cột;
+   chi tiết / form / thành công nằm giữa, rộng tối đa 720px.
+   ===================================================================== */
+.td{padding:48px 0 96px}
+.td [hidden]{display:none!important}
+.td .ic [stroke]:not([stroke="none"]){stroke:currentColor}
+.td h1:focus{outline:none}
+
+/* Danh sách */
+.td-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:40px;align-items:center}
+.td-head{display:flex;flex-direction:column;gap:12px}
+.td-hero{position:relative;display:flex;align-items:flex-end;min-height:260px;padding:24px 28px;border-radius:var(--radius-2xl);background-size:cover;background-position:center;overflow:hidden;box-shadow:var(--shadow-lg)}
+.td-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,40,66,0) 35%,rgba(0,40,66,.85))}
+.td-hero strong{position:relative;font:400 clamp(20px,2.2vw,30px)/1.2 var(--font-display);color:var(--color-white)}
+.td-chips{display:flex;gap:10px;flex-wrap:wrap;margin:32px 0 20px}
+.td-chips .chip{border-color:var(--color-border)}
+.td-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;align-items:start}
+.td-jobs{display:flex;flex-direction:column;gap:14px}
+.td-job{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic txt go" "pay pay go";gap:10px 14px;align-items:center;padding:18px 20px;border-radius:var(--radius-xl);background:var(--color-white);border:1px solid var(--color-border-light);transition:transform .25s,box-shadow .25s,border-color .25s}
+.td-job:hover{transform:translateY(-2px);box-shadow:var(--shadow-md);border-color:var(--color-border)}
+.td-job__ic{grid-area:ic;width:44px;height:44px;border-radius:50%;background:var(--color-primary);color:var(--color-white);display:grid;place-items:center}
+.td-job__ic .ic{width:22px;height:22px}
+.td-job__txt{grid-area:txt;display:flex;flex-direction:column;gap:2px;min-width:0}
+.td-job__txt strong{font:600 18px/1.3 var(--font-main)}
+.td-job__txt small{font:400 13px/1.4 var(--font-main);color:var(--color-text-muted)}
+.td-job__pay{grid-area:pay;font:400 15px/1.3 var(--font-main);color:var(--color-secondary)}
+.td-job__go{grid-area:go;align-self:end;width:36px;height:36px;border-radius:50%;background:var(--color-primary);color:var(--color-white);display:grid;place-items:center;transition:background .2s}
+.td-job__go .ic{width:18px;height:18px}
+.td-job:hover .td-job__go{background:var(--color-secondary)}
+.td-empty{padding:24px;border-radius:var(--radius-xl);background:var(--color-white);text-align:center;color:var(--color-text-muted)}
+.td-empty button{font-weight:600;color:var(--color-secondary);text-decoration:underline}
+.td-why{position:sticky;top:120px;display:flex;flex-direction:column;gap:18px;padding:24px;border-radius:var(--radius-2xl);background:var(--color-primary);color:var(--color-white)}
+.td-why h2{color:var(--color-white)}
+.td-why ul{display:flex;flex-direction:column;gap:16px}
+.td-why li{display:flex;gap:12px;align-items:center}
+.td-why li > span{width:36px;height:36px;border-radius:50%;background:var(--color-gold);color:var(--color-primary);display:grid;place-items:center;flex:none}
+.td-why .ic{width:18px;height:18px}
+.td-why strong{display:block;font:600 15px/1.35 var(--font-main)}
+.td-why small{font:400 12px/1.4 var(--font-main);opacity:.75}
+
+/* Chi tiết / Form / Thành công */
+.td-narrow{max-width:720px;margin-inline:auto;display:flex;flex-direction:column;gap:16px}
+.td-back{width:40px;height:40px;border-radius:50%;background:var(--color-white);display:grid;place-items:center;box-shadow:var(--shadow-sm);transition:transform .2s}
+.td-back:hover{transform:translateX(-2px)}
+.td-back .ic{width:20px;height:20px}
+body[data-design-system] .td-title{font-size:clamp(28px,3.4vw,44px);line-height:1.15}
+.td-pay{font:400 18px/1.3 var(--font-main);color:var(--color-secondary);margin-top:-6px}
+.td-tags{display:flex;gap:8px;flex-wrap:wrap}
+.td-tags span{padding:6px 12px;border-radius:999px;border:1px solid var(--color-border);background:var(--color-white);font:400 12px/1.3 var(--font-main)}
+#td-detail{display:flex;flex-direction:column;gap:16px}
+.td-box{display:flex;flex-direction:column;gap:12px;padding:18px 20px;border-radius:var(--radius-xl);background:var(--color-white);box-shadow:var(--shadow-sm)}
+.td-checks{display:flex;flex-direction:column;gap:10px}
+.td-checks li{display:flex;gap:10px;align-items:flex-start;font:400 15px/1.45 var(--font-main)}
+.td-checks .ic{width:18px;height:18px;padding:3px;border-radius:50%;background:var(--color-gold);color:var(--color-primary);flex:none;margin-top:1px}
+.td-cta{position:sticky;bottom:16px;z-index:5;display:flex;gap:12px;align-items:center;padding:12px;border-radius:999px;background:rgba(254,244,228,.92);backdrop-filter:blur(6px);box-shadow:var(--shadow-md)}
+.td-cta .btn{flex:1}
+.td-save{width:48px;height:48px;border-radius:50%;background:var(--color-white);border:1px solid var(--color-border);display:grid;place-items:center;color:var(--color-secondary);flex:none;transition:transform .2s}
+.td-save:hover{transform:scale(1.06)}
+.td-save .ic{width:20px;height:20px}
+.td-save.is-on svg path{fill:var(--color-secondary)}
+
+.td-cta__info{display:none}
+.td h1[tabindex="-1"]:focus-visible{outline:none}
+/* PC: chi tiết vị trí 2 cột (nội dung | thẻ tóm tắt dính khi cuộn); form ứng tuyển 2 cột */
+@media (min-width:1024px){
+  .td-narrow[data-view="detail"]{max-width:1200px}
+  .td-narrow[data-view="apply"]{max-width:960px}
+  #td-detail{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px 48px;align-items:start}
+  #td-detail > *{grid-column:1}
+  #td-detail > .td-cta{grid-column:2;grid-row:1 / span 6;position:sticky;top:132px;bottom:auto;flex-wrap:wrap;padding:24px;border-radius:24px;background:var(--color-white);backdrop-filter:none;box-shadow:var(--shadow-md)}
+  .td-cta__info{display:flex;flex-direction:column;gap:12px;width:100%;padding-bottom:16px;margin-bottom:4px;border-bottom:1px solid var(--color-border-light)}
+  .td-cta__info div{display:flex;justify-content:space-between;gap:16px;font:400 14px/1.4 var(--font-main)}
+  .td-cta__info dt{color:var(--color-text-muted)}
+  .td-cta__info dd{font-weight:600;text-align:right}
+  .td-cta__info div:first-child dd{color:var(--color-secondary)}
+  .td .td-form{display:grid;grid-template-columns:1fr 1fr;gap:18px 20px}
+  .td-form > [data-f="cv"],.td-form > [data-f="intro"],.td-form > .btn{grid-column:1/-1}
+}
+.td-form{display:flex;flex-direction:column;gap:16px}
+.td-form .field__box,.td-form .textarea{border-color:var(--color-border)}
+.td-select{position:relative}
+.td-select select{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:28px}
+.td-select .ic{position:absolute;right:16px;pointer-events:none}
+.td-upload{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:96px;padding:16px;border-radius:var(--radius-md);border:1.5px dashed var(--color-border);background:var(--color-white);text-align:center;font:400 14px/1.4 var(--font-main);color:var(--color-text-muted);cursor:pointer;transition:border-color .2s}
+.td-upload:hover,.td-upload:focus-within{border-color:var(--color-primary)}
+.td-upload .ic{width:22px;height:22px;color:var(--color-primary);transform:rotate(180deg)}
+.td-upload input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.field.is-error .td-upload{border-color:var(--color-secondary);background:#fff7f8}
+
+.td-done{align-items:center;text-align:center;padding-top:40px}
+.td-done__ic{width:96px;height:96px;border-radius:50%;background:var(--color-gold);color:var(--color-primary);display:grid;place-items:center;margin-bottom:8px}
+.td-done__ic .ic{width:44px;height:44px}
+.td-done .btn{max-width:420px}
+
+/* ---------- Responsive ---------- */
+@media (max-width:1023px){
+  .td-layout{grid-template-columns:1fr}
+  .td-why{position:static}
+}
+@media (max-width:767px){
+  .td{padding:24px 0 56px}
+  .td-top{grid-template-columns:1fr;gap:16px}
+  body[data-design-system] .td-head .t-h1{font-size:26px;line-height:1.15}
+  .td-head .t-body{font-size:12px;line-height:1.4}
+  .td-hero{min-height:124px;padding:14px 16px;border-radius:18px}
+  .td-hero strong{font-size:16px}
+  .td-chips{margin:16px 0 14px;gap:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .td-chips::-webkit-scrollbar{display:none}
+  .td-chips .chip{padding:6px 14px;font-size:12px}
+  .td-jobs{gap:10px}
+  .td-job{padding:14px;gap:6px 12px}
+  .td-job__ic{width:36px;height:36px}
+  .td-job__ic .ic{width:18px;height:18px}
+  .td-job__txt strong{font-size:15px}
+  .td-job__txt small{font-size:11px}
+  .td-job__pay{font-size:13px}
+  .td-job__go{width:30px;height:30px}
+  .td-why{padding:20px 18px;border-radius:18px}
+  body[data-design-system] .td-title{font-size:30px}
+  .td-checks li{font-size:13px}
+  .td-cta{bottom:10px}
+}

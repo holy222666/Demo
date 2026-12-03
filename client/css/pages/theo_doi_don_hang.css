@@ -1,0 +1,12 @@
+/* CSS cho trang Theo dõi đơn hàng. Dùng lại bố cục chung của nhóm trang liên quan. */
+@import url("./don_hang.css");
+
+/* Bổ sung các quy tắc chỉ dành cho trang Theo dõi đơn hàng ở bên dưới. */
+/* Mobile ≤480px: thẻ tài xế — tên + thông tin xe dùng trọn hàng, 2 nút Nhắn/Gọi xuống hàng dưới (căn phải)
+   thay vì bóp chữ thành 4 dòng hẹp */
+@media (max-width:480px){
+  .driver{flex-wrap:wrap;row-gap:12px}
+  .driver>.grow{flex:1 1 calc(100% - 80px);min-width:0}
+  .driver>a.icon-btn:first-of-type{margin-left:auto}
+}
+
