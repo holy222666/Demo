@@ -247,7 +247,7 @@ router.post("/", optionalAuth, async (req, res, next) => {
       }
 
       const orderCode = generateOrderCode();
-      const isPaid = payMethod !== "cod";
+      const isPaid = false; // Chờ nhà hàng xác nhận chuyển khoản (hoặc thu tiền COD khi giao)
       const deliveryWhen =
         body.deliveryWhen === "later" || body.deliveryScheduleType === "later"
           ? "later"
@@ -609,6 +609,42 @@ router.post("/:code/danh-gia", optionalAuth, async (req, res, next) => {
         message: "Đơn hàng này đã được đánh giá trước đó.",
       });
     }
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/don-hang/:code/xac-nhan-thanh-toan
+ * Nhà hàng (hoặc Sandbox) xác nhận đã nhận tiền chuyển khoản cho đơn hàng.
+ */
+router.post("/:code/xac-nhan-thanh-toan", optionalAuth, async (req, res, next) => {
+  try {
+    const orderCode = String(req.params.code || "").trim();
+    const upd = await query(
+      `
+      UPDATE orders
+      SET is_paid = TRUE
+      WHERE order_code = $1 AND status <> 'cancelled'
+      RETURNING order_code, is_paid, status
+      `,
+      [orderCode],
+    );
+
+    if (upd.rowCount === 0) {
+      return res.status(404).json({
+        ok: false,
+        code: "ORDER_NOT_FOUND",
+        message: "Không tìm thấy đơn hàng hoặc đơn đã bị hủy.",
+      });
+    }
+
+    return res.json({
+      ok: true,
+      code: upd.rows[0].order_code,
+      paid: Boolean(upd.rows[0].is_paid),
+      status: upd.rows[0].status,
+    });
+  } catch (err) {
     return next(err);
   }
 });
