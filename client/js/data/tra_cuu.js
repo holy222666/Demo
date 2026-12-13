@@ -27,6 +27,8 @@ window.FB_TRA_CUU = (function () {
     expired: ["Hết hạn giữ chỗ", "gray"],
   };
   const O_STATUS = {
+    pending_payment: ["Chờ thanh toán", "gold"],
+    awaiting_verification: ["Chờ xác nhận tiền", "gold"],
     placed: ["Đã xác nhận", "gold"],
     cooking: ["Bếp đang chuẩn bị", "gold"],
     shipping: ["Đang giao hàng", "wine"],
@@ -60,8 +62,8 @@ window.FB_TRA_CUU = (function () {
       hoursUntil(b) >= CUTOFF_H &&
       (b.rescheduled || 0) < MAX_RESCHEDULE,
     isLocked: (b) => b.status === "confirmed" && hoursUntil(b) < CUTOFF_H,
-    canCancelOrder: (o) => ["placed", "cooking"].includes(o.status),
-    isActiveOrder: (o) => ["placed", "cooking", "shipping"].includes(o.status),
+    canCancelOrder: (o) => ["pending_payment", "awaiting_verification", "placed", "cooking"].includes(o.status),
+    isActiveOrder: (o) => ["pending_payment", "awaiting_verification", "placed", "cooking", "shipping"].includes(o.status),
   };
 
   /* ================= TIỆN ÍCH ================= */
