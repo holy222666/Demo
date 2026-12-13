@@ -45,60 +45,13 @@
   const initials = n => n.trim().split(/\s+/).slice(-2).map(w => w[0]).join('').toUpperCase();
 
   function openAuth(tab = 'login') {
-    const reg = tab === 'register';
-    const el = popup('pp-auth', `${closeX()}<div class="pp-pad">
-      <h3 class="t-h3">${reg ? 'Tạo tài khoản' : 'Chào mừng trở lại'}</h3>
-      <p class="t-body c-gray">${reg ? 'Chỉ 1 phút để nhận ưu đãi thành viên mới.' : 'Đăng nhập để tích điểm, xem đơn hàng và lưu món yêu thích.'}</p>
-      <div class="pp-seg" role="tablist"><button type="button" class="${reg ? '' : 'is-active'}" data-auth-tab="login">Đăng nhập</button><button type="button" class="${reg ? 'is-active' : ''}" data-auth-tab="register">Đăng ký</button></div>
-      <form class="pp-form" novalidate>
-        ${reg ? `<label class="field" data-f="name"><span class="field__label">Họ và tên</span><span class="field__box"><input name="name" placeholder="Nguyễn Minh Anh" autocomplete="name"></span><span class="field__error">Vui lòng nhập họ tên</span></label>` : ''}
-        <label class="field" data-f="id"><span class="field__label">Email hoặc số điện thoại</span><span class="field__box"><input name="id" placeholder="0901 234 567" autocomplete="username"></span><span class="field__error">Email hoặc số điện thoại chưa đúng</span></label>
-        <label class="field" data-f="pw"><span class="field__label">Mật khẩu</span><span class="field__box"><input name="pw" type="password" placeholder="${reg ? 'Tối thiểu 8 ký tự' : '••••••••'}" autocomplete="${reg ? 'new-password' : 'current-password'}"><button type="button" class="pp-eye" data-eye>Hiện</button></span><span class="field__error">${reg ? 'Mật khẩu tối thiểu 8 ký tự' : 'Sai mật khẩu — còn 4 lần thử'}</span></label>
-        ${reg
-          ? `<label class="checkbox" data-f="terms"><input type="checkbox" name="terms"><span class="checkbox__box">${I('check')}</span><span class="t-body-s">Tôi đồng ý với Điều khoản sử dụng và Chính sách bảo mật của Fiabesco Palace.</span></label>`
-          : `<div class="pp-row"><label class="checkbox"><input type="checkbox" checked><span class="checkbox__box">${I('check')}</span><span class="t-body-s">Ghi nhớ đăng nhập</span></label><button type="button" class="c-wine" style="font:600 14px/1.4 var(--f-sans)" data-forgot>Quên mật khẩu?</button></div>`}
-        <button class="btn btn--navy btn--block" type="submit">${reg ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
-      </form>
-      ${reg ? `<p class="t-body-s c-gray" style="text-align:center">Đã có tài khoản? <button type="button" class="c-wine" style="font-weight:600" data-auth-tab="login">Đăng nhập</button></p>`
-            : `<div class="pp-or">hoặc tiếp tục với</div><div class="pp-social"><button type="button" class="btn btn--outline" data-social="Google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2c-2 1.5-4.5 2.4-7.2 2.4-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>Google</button><button type="button" class="btn btn--outline" data-social="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M15.1 7.5h-1.6c-.9 0-1.1.4-1.1 1v1.4h2.6l-.3 2.6h-2.3v7h-2.7v-7H7.5V9.9h2.3V8.3c0-2.2 1.4-3.5 3.4-3.5 1 0 1.8.1 2 .1v2.6z"/></svg>Facebook</button></div>`}
-    </div>`, 'pp-box--500');
-    const form = $('form', el);
-    const err = (k, bad) => { const f = $(`[data-f="${k}"]`, form); if (f) f.classList.toggle('is-error', bad); return bad; };
-    form.addEventListener('submit', async e => {
-      e.preventDefault();
-      const id = form.id.value.trim(), pw = form.pw.value;
-      const idOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id) || FB.isPhone(id);
-      let bad = err('id', !idOk);
-      if (reg) { bad = err('name', !form.name.value.trim()) || bad; bad = err('pw', pw.length < 8) || bad; const t = !form.terms.checked; $('[data-f="terms"]', form).style.color = t ? 'var(--wine)' : ''; bad = bad || t; }
-      else bad = err('pw', pw.length < 6) || bad;
-      if (bad) return;
-      if (reg) {
-        try { sessionStorage.setItem('fb_reg_prefill', JSON.stringify({ name: form.name.value.trim(), id })); } catch (_) {}
-        close('pp-auth');
-        location.href = 'thanh_vien.html#dang-ky';
-        return;
-      }
-      const btn = $('[type="submit"]', form); btn.disabled = true;
-      try {
-        const res = await FB.api.login({ identifier: id, password: pw });
-        if (!res.ok) {
-          const msg = res.message || 'Email/SĐT hoặc mật khẩu không đúng.';
-          const fPw = $('[data-f="pw"]', form);
-          if (fPw) $('.field__error', fPw).textContent = msg;
-          err('pw', true);
-          return;
-        }
-        FB.api.setToken(res.token);
-        store.set(USER_KEY, res.user);
-        FB.api.cartSync(Cart.get()).catch(() => {});
-        close('pp-auth'); renderAccount();
-        FB.toast('Đăng nhập thành công', `Chào mừng ${res.user.name.split(' ').pop()} trở lại Fiabesco Palace!`, '', '', 'navy');
-      } catch (_) {
-        FB.toast('Không kết nối được máy chủ', 'Vui lòng kiểm tra server Back-end (cổng 8000).', '', '');
-      } finally {
-        btn.disabled = false;
-      }
-    });
+    const hash = tab === 'register' ? 'dang-ky' : 'dang-nhap';
+    if (page === 'thanh_vien') {
+      location.hash = hash;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    location.href = `thanh_vien.html#${hash}`;
   }
   function openWelcome() {
     popup('pp-welcome', `${closeX()}<div class="pp-pad pp-center">
@@ -181,8 +134,11 @@
   /* =================================================================
      LUỒNG 1 · XEM NHANH MÓN, CHỌN VỊ TRÍ, TUYỂN DỤNG
      ================================================================= */
-  const SIZES = [['Nhỏ', -10000, '−10.000'], ['Vừa', 0, 'Giá chuẩn'], ['Lớn', 20000, '+20.000']];
-  const TOPPINGS = [['Thêm phô mai Parmesan', 15000], ['Thêm bacon giòn', 20000], ['Thêm sốt pesto', 10000]];
+  const DEFAULT_TOPPINGS = [
+    { name: 'Phô mai Mozzarella thêm', cartName: 'Phô mai Mozzarella', price: 25000 },
+    { name: 'Nấm truffle đen', price: 45000 },
+    { name: 'Bánh mì bơ tỏi (2 lát)', cartName: 'Bánh mì bơ tỏi', price: 20000 }
+  ];
   const RATING = { burrata: '4.8/5 (134 đánh giá)', lasagna: '4.9/5 (128 đánh giá)', bolognese: '4.8/5 (212 đánh giá)', 'risotto-kem': '4.7/5 (96 đánh giá)', 'risotto-ga': '4.8/5 (88 đánh giá)' };
 
   function qtyStep(id) { return `<div class="stepper" data-qty="${id}"><button type="button" data-q="-1" aria-label="Giảm">${I('minus')}</button><output>1</output><button type="button" data-q="1" aria-label="Tăng">${I('plus')}</button></div>`; }
@@ -191,23 +147,48 @@
   }
   function openQuickView(id) {
     const d = D.byId(id); if (!d) return;
+    const detail = (window.FB_DETAIL || {})[id] || null;
+    const sizes = (detail && Array.isArray(detail.sizes) && detail.sizes.length)
+      ? detail.sizes
+      : [
+          { label: 'Phần tiêu chuẩn', note: `1 người · ${vnd(d.price)}`, add: 0 },
+          { label: 'Phần lớn', note: '2 người · +60.000', add: 60000 }
+        ];
+    const toppings = (detail && Array.isArray(detail.toppings) && detail.toppings.length)
+      ? detail.toppings
+      : DEFAULT_TOPPINGS;
+    const ratingText = detail
+      ? `${detail.rating} · ${detail.reviews} đánh giá · Đã bán ${detail.sold}`
+      : (RATING[id] || '4.8/5 (100+ đánh giá)');
+    const offPct = detail && detail.oldPrice ? Math.round((detail.oldPrice - d.price) * 100 / detail.oldPrice) : 0;
     const el = popup('pp-quick', `${closeX(true)}<div class="pp-split">
       <div class="pp-split__media"><img src="${d.img}" alt="${esc(d.name)}"></div>
       <div class="pp-split__body">
-        ${d.tag ? `<div class="pp-chips"><span class="chip chip--sm is-active">${esc(d.tag)}</span></div>` : ''}
+        ${(d.tag || (detail && detail.rank)) ? `<div class="pp-chips">${d.tag ? `<span class="pill pill--wine">${esc(d.tag)}</span>` : ''}${detail && detail.rank ? `<span class="pill pill--soft">${esc(detail.rank)}</span>` : ''}</div>` : ''}
         <h3 class="t-h3">${esc(d.name)}</h3>
-        <div class="pp-rate">${I('star')}${RATING[id] || '4.8/5 (100+ đánh giá)'}</div>
-        <span class="t-price-l c-wine" data-base="${d.price}">${money(d.price)}</span>
-        <p class="t-body c-gray">${esc(d.desc)}</p>
-        <span class="pp-eyebrow pp-eyebrow--gray">Chọn size</span>
-        <div class="pp-sizes">${SIZES.map(([n, , l], i) => `<button type="button" class="pp-size${i === 1 ? ' is-active' : ''}" data-size="${i}"><strong>${n}</strong><small>${l}</small></button>`).join('')}</div>
-        <span class="pp-eyebrow pp-eyebrow--gray">Topping thêm</span>
-        ${TOPPINGS.map(([n, p], i) => `<label class="pp-opt checkbox"><input type="checkbox" data-top="${i}"><span class="checkbox__box">${I('check')}</span><span>${n}</span><em>+${vnd(p)}</em></label>`).join('')}
+        <div class="pp-rate">${I('star')}${esc(ratingText)}</div>
+        <div class="pp-price-row"><span class="t-price-l c-wine" data-base="${d.price}">${money(d.price)}</span>${detail && detail.oldPrice ? `<span class="strike c-gray" style="font:400 16px/1.2 var(--f-price)">${money(detail.oldPrice)}</span><span class="pill pill--wine">-${offPct}%</span>` : ''}</div>
+        <p class="t-body c-gray">${esc(detail ? detail.long : d.desc)}</p>
+        <span class="pp-eyebrow pp-eyebrow--gray">Kích cỡ</span>
+        <div class="pp-sizes">${sizes.map((s, i) => `<button type="button" class="pp-size${i === 0 ? ' is-active' : ''}" data-size="${i}"><strong>${esc(s.label)}</strong><small>${esc(s.note)}</small></button>`).join('')}</div>
+        <span class="pp-eyebrow pp-eyebrow--gray">Thêm topping</span>
+        ${toppings.map((t, i) => `<label class="pp-opt checkbox"><input type="checkbox" data-top="${i}"><span class="checkbox__box">${I('check')}</span><span>${esc(t.name)}</span><em>+${vnd(t.price)}</em></label>`).join('')}
+        <span class="pp-eyebrow pp-eyebrow--gray">Ghi chú cho bếp</span>
+        <textarea class="pp-quick-note" data-note rows="2" placeholder="Ít cay, không hành, để riêng sốt…"></textarea>
         <div class="pp-buy">${qtyStep('quick')}<button type="button" class="btn btn--navy" data-buy>Thêm vào giỏ · <span data-sum>${money(d.price)}</span></button></div>
         <a class="pp-link" href="chi_tiet_mon.html?id=${id}">Xem chi tiết món →</a>
       </div></div>`, 'pp-box--920');
-    let size = 1;
-    const calc = () => { const tops = $$('[data-top]:checked', el).map(x => TOPPINGS[+x.dataset.top]); const unit = d.price + SIZES[size][1] + tops.reduce((s, t) => s + t[1], 0); const q = +$('[data-qty] output', el).textContent; $('[data-sum]', el).textContent = money(unit * q); return { unit, q, opt: ['Size ' + SIZES[size][0], ...tops.map(t => t[0])].join(' · ') }; };
+    let size = 0;
+    const calc = () => {
+      const tops = $$('[data-top]:checked', el).map(x => toppings[+x.dataset.top]);
+      const unit = d.price + (sizes[size].add || 0) + tops.reduce((s, t) => s + t.price, 0);
+      const q = +$('[data-qty] output', el).textContent;
+      const note = ($('[data-note]', el)?.value || '').trim();
+      $('[data-sum]', el).textContent = money(unit * q);
+      const parts = [sizes[size].label, ...tops.map(t => '+ ' + (t.cartName || t.name))];
+      const opt = parts.join(' · ') + (note ? ` · Ghi chú: ${note}` : '');
+      return { unit, q, opt };
+    };
     el.addEventListener('click', e => { const s = e.target.closest('[data-size]'); if (s) { size = +s.dataset.size; $$('[data-size]', el).forEach(b => b.classList.toggle('is-active', b === s)); calc(); } });
     el.addEventListener('change', calc); bindQty(el, calc);
     $('[data-buy]', el).addEventListener('click', () => { const r = calc(); Cart.add(id, r.q, r.opt, r.unit); close('pp-quick'); openAdded(id, r.q, r.opt, r.unit); });
@@ -270,12 +251,15 @@
       <div class="pp-actions"><button type="button" class="btn btn--outline" data-close>Tiếp tục chọn món</button><a class="btn btn--navy" href="gio_hang.html">Xem giỏ hàng</a></div>
     </div>`, 'pp-box--540');
   }
-  // Pha capture: nút "+" trên thẻ món → popup "Đã thêm vào giỏ" (thay toast)
+  // Pha capture: nút "+" trên thẻ món
+  // Ở trang Thực đơn: mở popup chỉnh khẩu phần & tùy chọn trước khi thêm vào giỏ
   document.addEventListener('click', e => {
     const add = e.target.closest('.dish__add'); if (!add) return;
     const card = add.closest('.dish'); if (!card) return;
     e.preventDefault(); e.stopPropagation();
-    const id = card.dataset.id; Cart.add(id); openAdded(id);
+    const id = card.dataset.id;
+    if (page === 'thuc_don') { openQuickView(id); return; }
+    Cart.add(id); openAdded(id);
   }, true);
 
   // Món yêu thích (localStorage) – đồng bộ trái tim trên mọi thẻ món
@@ -524,10 +508,8 @@
      GẮN VÀO TRANG
      ================================================================= */
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-auth-tab]'); if (t) { openAuth(t.dataset.authTab); return; }
     const eye = e.target.closest('[data-eye]'); if (eye) { const i = eye.parentElement.querySelector('input'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; eye.textContent = show ? 'Ẩn' : 'Hiện'; return; }
     if (e.target.closest('[data-forgot]')) { location.href = 'thanh_vien.html#quen-mat-khau'; return; } // Luồng Thành viên – M05 Quên mật khẩu
-    const so = e.target.closest('[data-social]'); if (so) { store.set(USER_KEY, { name: 'Nguyễn Minh Anh', id: so.dataset.social, tier: 'Vàng', points: 1250 }); close('pp-auth'); renderAccount(); FB.toast('Đăng nhập thành công', 'Đã liên kết tài khoản ' + so.dataset.social, '', '', 'navy'); return; }
     if (e.target.closest('[data-logout]')) { FB.api.setToken(null); store.set(USER_KEY, null); renderAccount(); FB.toast('Đã đăng xuất', 'Hẹn gặp lại bạn tại Fiabesco Palace.', '', '', 'navy'); return; }
     const soon = e.target.closest('[data-soon]'); if (soon) { e.preventDefault(); FB.toast(soon.dataset.soon, 'Tính năng sẽ sớm ra mắt.', '', '', 'navy'); return; }
     const op = e.target.closest('[data-pp]'); if (op) { e.preventDefault(); const k = op.dataset.pp; ({ login: () => openAuth('login'), register: () => openAuth('register'), location: () => openLocation(op.dataset.next), address: openAddress, recruit: openRecruit })[k]?.(); }

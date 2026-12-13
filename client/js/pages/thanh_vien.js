@@ -118,10 +118,10 @@ document.addEventListener('fb:ready', () => {
      ĐIỀU HƯỚNG GIỮA CÁC VIEW
      ================================================================= */
   const GROUP = {
-    'dang-nhap': 'auth', 'dang-ky': 'auth', otp: 'auth', 'dang-ky-thanh-cong': 'auth', 'quen-mat-khau': 'auth', 'dat-lai-mat-khau': 'auth', 'doi-mat-khau-thanh-cong': 'auth',
+    'dang-nhap': 'auth', 'dang-ky': 'auth', otp: 'auth', 'dang-nhap-thanh-cong': 'auth', 'dang-ky-thanh-cong': 'auth', 'quen-mat-khau': 'auth', 'dat-lai-mat-khau': 'auth', 'doi-mat-khau-thanh-cong': 'auth',
     'can-dang-nhap': 'guest', 'ho-so': 'account', 'the-thanh-vien': 'account', 'uu-dai': 'account', 'lich-su': 'account', 'yeu-thich': 'account', 'cap-nhat': 'account'
   };
-  const TITLES = { 'dang-nhap': 'Đăng nhập', 'dang-ky': 'Đăng ký', otp: 'Xác thực OTP', 'dang-ky-thanh-cong': 'Đăng ký thành công', 'quen-mat-khau': 'Quên mật khẩu', 'dat-lai-mat-khau': 'Đặt lại mật khẩu', 'doi-mat-khau-thanh-cong': 'Đổi mật khẩu thành công', 'can-dang-nhap': 'Thành viên', 'ho-so': 'Hồ sơ thành viên', 'the-thanh-vien': 'Thẻ thành viên', 'uu-dai': 'Ưu đãi của tôi', 'lich-su': 'Lịch sử', 'yeu-thich': 'Món yêu thích', 'cap-nhat': 'Cập nhật thông tin' };
+  const TITLES = { 'dang-nhap': 'Đăng nhập', 'dang-ky': 'Đăng ký', otp: 'Xác thực OTP', 'dang-nhap-thanh-cong': 'Đăng nhập thành công', 'dang-ky-thanh-cong': 'Đăng ký thành công', 'quen-mat-khau': 'Quên mật khẩu', 'dat-lai-mat-khau': 'Đặt lại mật khẩu', 'doi-mat-khau-thanh-cong': 'Đổi mật khẩu thành công', 'can-dang-nhap': 'Thành viên', 'ho-so': 'Hồ sơ thành viên', 'the-thanh-vien': 'Thẻ thành viên', 'uu-dai': 'Ưu đãi của tôi', 'lich-su': 'Lịch sử', 'yeu-thich': 'Món yêu thích', 'cap-nhat': 'Cập nhật thông tin' };
   let current = '', sub = '', afterLogin = 'ho-so';
   const otp = { mode: '', target: '', code: '', exp: 0, tries: 0, resends: 0, timer: 0, left: 0, locked: false, data: null };
   let resetMode = '', resetEmail = '', resetToken = '';
@@ -146,11 +146,12 @@ document.addEventListener('fb:ready', () => {
     if (u && ['dang-nhap', 'dang-ky', 'quen-mat-khau', 'can-dang-nhap'].includes(v)) v = 'ho-so';
     if (v === 'otp' && !otp.mode) v = u ? 'ho-so' : 'dang-nhap';
     if (v === 'dat-lai-mat-khau') { if (u) { resetMode = 'change'; resetEmail = u.email; } else if (resetMode !== 'reset') v = 'quen-mat-khau'; }
-    if (!u && v === 'dang-ky-thanh-cong') v = 'dang-nhap';
+    if (!u && (v === 'dang-ky-thanh-cong' || v === 'dang-nhap-thanh-cong')) v = 'dang-nhap';
     show(v, s);
   }
   function show(v, s) {
     const prev = current; current = v; sub = s;
+    if (GROUP[v] === 'account') afterLogin = 'ho-so';
     // Đồng bộ hash với view thực sự hiển thị (giữ nguyên hash gốc khi chuyển sang E13 để quay lại sau đăng nhập)
     if (v !== 'can-dang-nhap' && location.hash.slice(1).split('/')[0] !== v) history.replaceState(null, '', '#' + v + (s ? '/' + s : ''));
     $$('[data-group]').forEach(g => { g.hidden = g.dataset.group !== GROUP[v]; });
@@ -158,7 +159,14 @@ document.addEventListener('fb:ready', () => {
     $('[data-group="account"]').classList.toggle('is-side', sideOn()); if (sideOn()) renderSide();
     document.title = `${TITLES[v]} – Fiabesco Palace`;
     ({ 'ho-so': renderProfile, 'the-thanh-vien': renderCard, 'uu-dai': renderOffers, 'lich-su': renderHistory, 'yeu-thich': renderFavs, 'cap-nhat': () => { if (prev !== 'otp' && prev !== 'cap-nhat') fillEdit(); },
-      otp: renderOtp, 'dang-ky-thanh-cong': () => { $('[data-user-name]').textContent = (getUser() || {}).name || ''; }, 'dat-lai-mat-khau': prepReset, 'doi-mat-khau-thanh-cong': prepPwOk })[v]?.();
+      otp: renderOtp,
+      'dang-nhap-thanh-cong': () => {
+        const u = getUser() || {};
+        const nameEl = $('[data-login-name]'); if (nameEl) nameEl.textContent = u.name || 'bạn';
+        const tierEl = $('[data-login-tier]'); if (tierEl) tierEl.textContent = `Thành viên ${u.tier || tierOf(u.points || 0)[0]} · ${vnd(u.points || 0)} điểm`;
+        const memBtn = $('[data-login-member]'); if (memBtn) memBtn.setAttribute('href', '#' + (afterLogin || 'ho-so'));
+      },
+      'dang-ky-thanh-cong': () => { $('[data-user-name]').textContent = (getUser() || {}).name || ''; }, 'dat-lai-mat-khau': prepReset, 'doi-mat-khau-thanh-cong': prepPwOk })[v]?.();
     if (prev && prev !== v) {
       window.scrollTo({ top: 0, behavior: 'auto' });
       const h = $(`[data-view="${v}"] h1`); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
@@ -166,10 +174,10 @@ document.addEventListener('fb:ready', () => {
   }
   window.addEventListener('hashchange', route);
   document.addEventListener('click', e => { const g = e.target.closest('[data-mb-go]'); if (g) { e.preventDefault(); go(g.dataset.mbGo); } });
-  // Đăng nhập/đăng xuất bằng popup trên header (popups.js) → cập nhật view của trang
+  // Đồng bộ khi đăng xuất từ menu tài khoản trên header (popups.js) → cập nhật view của trang
   const syncUser = () => setTimeout(() => {
     const now = JSON.stringify(getUser()); if (now === lastUser) return; lastUser = now;
-    if (getUser() && GROUP[current] !== 'account') { location.hash = afterLogin || 'ho-so'; route(); } else route();
+    if (getUser() && GROUP[current] !== 'account' && current !== 'dang-nhap-thanh-cong' && current !== 'dang-ky-thanh-cong') { location.hash = afterLogin || 'ho-so'; route(); } else route();
   }, 0);
   document.addEventListener('click', syncUser); document.addEventListener('submit', syncUser);
 
@@ -226,7 +234,7 @@ document.addEventListener('fb:ready', () => {
     const u = makeUser(acc, extra); setUser(u);
     fLogin.reset(); alertBox('dang-nhap');
     FB.toast('Đăng nhập thành công', `Chào mừng ${esc(u.name.split(' ').pop())} trở lại Fiabesco Palace!`, '', '', 'navy');
-    const to = afterLogin || 'ho-so'; afterLogin = 'ho-so'; go(to);
+    go('dang-nhap-thanh-cong');
   }
   document.addEventListener('click', e => {
     const p = e.target.closest('[data-prefill]'); if (p) { const v = p.dataset.prefill; const f = $('#f-reg'); f.reset(); if (isEmail(v)) f.email.value = v; else f.phone.value = v; }

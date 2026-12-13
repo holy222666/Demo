@@ -1,4 +1,5 @@
 const { requireLookupSession, getBookingDetailByCode } = require("./traCuu");
+const { optionalAuth } = require("../middlewares/auth");
 
 const CUTOFF_HOURS = 24; // Phải đổi/hủy trước giờ ăn ít nhất 24 tiếng
 const MAX_RESCHEDULE = 1; // Chỉ được đổi lịch miễn phí tối đa 1 lần
@@ -213,7 +214,7 @@ router.get("/ban-trong", async (req, res) => {
 /* =====================================================================
    API 4: POST /api/dat-ban
    ===================================================================== */
-router.post("/", async (req, res) => {
+router.post("/", optionalAuth, async (req, res) => {
   const {
     date,
     slotId,
@@ -336,6 +337,17 @@ router.post("/", async (req, res) => {
     const startAt = `${date} ${slot.start_time}+07:00`;
 
     // --- BƯỚC 5: LƯU ĐƠN VÀO BẢNG RESERVATIONS (KHÓA BÀN 5 PHÚT) ---
+    let userId = req.user ? req.user.user_id : null;
+    if (!userId) {
+      const uMatch = await client.query(
+        "SELECT user_id FROM users WHERE phone = $1 LIMIT 1",
+        [customerPhone],
+      );
+      if (uMatch.rowCount > 0) {
+        userId = uMatch.rows[0].user_id;
+      }
+    }
+
     let bookingCode = "";
     let holdExpiresAt = null;
     const MAX_RETRY = 3;
@@ -347,22 +359,23 @@ router.post("/", async (req, res) => {
         const insertResult = await client.query(
           `
           INSERT INTO reservations (
-            booking_code, res_date, slot_id, start_at, duration_min, guests,
+            booking_code, user_id, res_date, slot_id, start_at, duration_min, guests,
             table_id, package_id,
             customer_name, customer_phone, customer_note,
             table_fee, package_fee, discount_amount, total_amount, deposit_amount,
             status, hold_expires_at
           ) VALUES (
-            $1, $2::date, $3, $4::timestamptz, $5, $6,
-            $7, $8,
-            $9, $10, $11,
-            $12, $13, $14, $15, $16,
+            $1, $2, $3::date, $4, $5::timestamptz, $6, $7,
+            $8, $9,
+            $10, $11, $12,
+            $13, $14, $15, $16, $17,
             'holding', NOW() + INTERVAL '5 minutes'
           )
           RETURNING hold_expires_at
           `,
           [
             bookingCode,
+            userId,
             date,
             slot.slot_id,
             startAt,

@@ -80,7 +80,7 @@ document.addEventListener('fb:ready', () => {
     FB.modal({ id: 'm-closed', icon: 'clock', title: 'Bếp đã ngừng nhận đơn hôm nay',
       desc: 'Bạn vẫn có thể đặt trước — đơn sẽ được giao từ 10:30 sáng mai, hoặc đặt bàn cho bữa tối ngày mai.',
       extra: `<div class="alert alert--gold" style="width:100%;align-items:center"><span class="c-wine">${icon('clock')}</span><span class="t-body-s">Giờ nhận đơn: 10:00 – 22:00 · Hiện tại ${FB.demo === 'closed' ? '22:47' : hh}</span></div>`,
-      actions: [{ label: 'Đặt bàn', style: 'outline', href: 'lien_he.html' }, { label: 'Hẹn giao 10:30 mai', style: 'navy' }] });
+      actions: [{ label: 'Đặt bàn', style: 'outline', href: 'dat_ban.html' }, { label: 'Hẹn giao 10:30 mai', style: 'navy' }] });
     FB.openModal('m-closed');
   }
 });
