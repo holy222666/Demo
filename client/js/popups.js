@@ -536,6 +536,16 @@
 
   document.addEventListener('fb:ready', () => {
     renderAccount(); paintFav(); syncAreaLabel();
+    if (FB.api && FB.api.getToken && FB.api.getToken()) {
+      FB.api.profile().then(res => {
+        if (res && res.ok && res.user) {
+          const cur = getUser() || {};
+          store.set(USER_KEY, { ...cur, ...res.user });
+          renderAccount();
+        }
+      }).catch(() => {});
+    }
+    window.addEventListener('storage', e => { if (e.key === USER_KEY) renderAccount(); });
     if (page === 'thuc_don') initSearchSuggest();
     if (page === 'gio_hang') initCartTools();
     if (page === 'thanh_toan') initLeaveCheckout();
