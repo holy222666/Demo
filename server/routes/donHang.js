@@ -424,7 +424,7 @@ router.post("/:code/huy", requireLookupOrMember, async (req, res, next) => {
         return { http: 403, body: { ok: false, code: "FORBIDDEN" } };
       }
 
-      if (!["placed", "cooking"].includes(o.status)) {
+      if (!["pending_payment", "awaiting_verification", "placed", "cooking"].includes(o.status)) {
         return {
           http: 400,
           body: {

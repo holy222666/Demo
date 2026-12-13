@@ -27,11 +27,14 @@ window.FB_TRA_CUU = (function () {
     expired: ["Hết hạn giữ chỗ", "gray"],
   };
   const O_STATUS = {
+    pending_payment: ["Chờ thanh toán", "gold"],
+    awaiting_verification: ["Chờ xác nhận thanh toán", "navy"],
     placed: ["Đã xác nhận", "gold"],
     cooking: ["Bếp đang chuẩn bị", "gold"],
     shipping: ["Đang giao hàng", "wine"],
     delivered: ["Đã nhận món", "green"],
     cancelled: ["Đã hủy", "gray"],
+    expired: ["Hết hạn thanh toán", "gray"],
   };
   const O_STEPS = [
     ["placed", "Đã xác nhận", "receipt"],
@@ -60,8 +63,10 @@ window.FB_TRA_CUU = (function () {
       hoursUntil(b) >= CUTOFF_H &&
       (b.rescheduled || 0) < MAX_RESCHEDULE,
     isLocked: (b) => b.status === "confirmed" && hoursUntil(b) < CUTOFF_H,
-    canCancelOrder: (o) => ["placed", "cooking"].includes(o.status),
-    isActiveOrder: (o) => ["placed", "cooking", "shipping"].includes(o.status),
+    canCancelOrder: (o) =>
+      ["pending_payment", "awaiting_verification", "placed", "cooking"].includes(o.status),
+    isActiveOrder: (o) =>
+      ["pending_payment", "awaiting_verification", "placed", "cooking", "shipping"].includes(o.status),
   };
 
   /* ================= TIỆN ÍCH ================= */
@@ -109,9 +114,14 @@ window.FB_TRA_CUU = (function () {
 
   function authHeaders(ctx) {
     const headers = { "Content-Type": "application/json" };
-    if (ctx && ctx.token) {
-      headers["Authorization"] = `Bearer ${ctx.token}`;
-      if (ctx.phone) headers["X-Lookup-Phone"] = ctx.phone;
+    const token =
+      (ctx && ctx.token) ||
+      (window.FB && FB.api && typeof FB.api.getToken === "function"
+        ? FB.api.getToken()
+        : "");
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+      if (ctx && ctx.phone) headers["X-Lookup-Phone"] = normPhone(ctx.phone);
     }
     return headers;
   }
@@ -123,6 +133,10 @@ window.FB_TRA_CUU = (function () {
         const res = await fetch(`${API_ORIGIN}/api/tra-cuu/lich-su`, {
           headers: authHeaders(ctx),
         });
+        if (res.status === 401) {
+          session.clear();
+          throw new Error("Phiên xác minh đã hết hạn");
+        }
         if (!res.ok) throw new Error("Không tải được lịch sử");
         return res.json();
       },
@@ -135,7 +149,8 @@ window.FB_TRA_CUU = (function () {
             headers: authHeaders(ctx),
           },
         );
-        return res.json();
+        const data = await res.json().catch(() => ({ ok: false }));
+        return { status: res.status, ...data };
       },
 
       async rescheduleBooking(ctx, code, next) {
@@ -147,11 +162,23 @@ window.FB_TRA_CUU = (function () {
             body: JSON.stringify(next),
           },
         );
-        return res.json();
+        const data = await res.json().catch(() => ({ ok: false }));
+        return { status: res.status, ...data };
       },
 
-      async cancelOrder() {
-        return { ok: false, code: "NOT_FOUND" };
+      async cancelOrder(ctx, code) {
+        const res = await fetch(
+          `${API_ORIGIN}/api/don-hang/${encodeURIComponent(code)}/huy`,
+          {
+            method: "POST",
+            headers: authHeaders(ctx),
+          },
+        );
+        const data = await res.json().catch(() => ({ ok: false }));
+        if (data.ok && data.refund === undefined && data.refundAmount !== undefined) {
+          data.refund = data.refundAmount;
+        }
+        return { status: res.status, ...data };
       },
     };
   }
@@ -165,7 +192,8 @@ window.FB_TRA_CUU = (function () {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone }),
       });
-      return res.json();
+      const data = await res.json().catch(() => ({ ok: false }));
+      return { status: res.status, ...data };
     },
 
     async verifyOtp(phone, code) {
@@ -174,7 +202,7 @@ window.FB_TRA_CUU = (function () {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone, code }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({ ok: false }));
       if (data.ok) {
         const p = normPhone(phone);
         ss.set(SESSION_KEY, {
@@ -183,7 +211,7 @@ window.FB_TRA_CUU = (function () {
           exp: data.expiresAt,
         });
       }
-      return data;
+      return { status: res.status, ...data };
     },
 
     trustPhone(phone) {

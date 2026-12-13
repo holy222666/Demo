@@ -1,228 +1,354 @@
 const express = require("express");
 const crypto = require("crypto");
-const { pool, cleanupExpiredBookings } = require("../db");
+const rateLimit = require("express-rate-limit");
+const { query } = require("../config/db");
+const { signLookupToken, verifyToken } = require("../middlewares/auth");
+const { normalizePhone, isValidVNPhone } = require("../utils/phone");
+const {
+  getBookingDetailByCode,
+  getLookupHistoryByPhone,
+} = require("../services/traCuu.service");
 
 const router = express.Router();
 
 // Các hằng số nghiệp vụ khớp với js/data/tra_cuu.js
 const OTP_TTL_MS = 5 * 60 * 1000; // Mã OTP sống 5 phút
-const OTP_RESEND_SEC = 60; // Chờ 60s mới gửi lại
+const OTP_RESEND_SEC = 60; // Chờ 60s mới được gửi lại
 const OTP_MAX_WRONG = 5; // Nhập sai tối đa 5 lần
 const OTP_LOCK_MS = 15 * 60 * 1000; // Khóa 15 phút nếu sai quá 5 lần
+const OTP_SEND_WINDOW_MS = 10 * 60 * 1000; // Cửa sổ 10 phút
 const OTP_MAX_SEND_10MIN = 5; // Tối đa 5 lần gửi / 10 phút / SĐT
 const SESSION_TTL_MS = 15 * 60 * 1000; // Phiên xác minh sống 15 phút
+const CLEANUP_INTERVAL_MS = 5 * 60 * 1000; // Dọn RAM định kỳ mỗi 5 phút
 
-// Lưu tạm trên RAM (khi chạy production có thể chuyển sang bảng DB hoặc Redis)
-const otpStore = new Map(); // phone -> { code, exp, wrong, lockUntil }
+// Lưu tạm trên RAM (khi lên production nhiều instance có thể chuyển sang DB / Redis)
+const otpStore = new Map(); // phone -> { code, exp, sentAt, wrong, lockUntil }
 const sendHistory = new Map(); // phone -> [timestamp, ...]
 const sessionStore = new Map(); // token -> { phone, exp }
 
 /* =====================================================================
-   HÀM TIỆN ÍCH & CHUYỂN ĐỔI DỮ LIỆU ĐẶT BÀN
+   DỌN RAM ĐỊNH KỲ (TRÁNH RÒ RỈ BỘ NHỚ)
    ===================================================================== */
+function cleanupMemoryStores() {
+  const now = Date.now();
 
-function normalizePhone(phoneStr) {
-  return String(phoneStr || "")
-    .replace(/\D/g, "")
-    .replace(/^84/, "0");
-}
-
-function isValidVNPhone(phoneStr) {
-  return /^0\d{9}$/.test(normalizePhone(phoneStr));
-}
-
-// Đổi 1 dòng SQL từ bảng reservations sang đúng định dạng Booking mà Frontend cần
-function mapReservationRow(row) {
-  const booking = {
-    code: row.booking_code,
-    status: row.status === "holding" ? "pending" : row.status,
-    at: new Date(row.start_at).toISOString(),
-    durationMin: row.duration_min || 90,
-    guests: row.guests,
-    tableId: row.table_id,
-    floor: row.floor_id || 1,
-    zone: row.zone_name || "",
-    pkg: row.package_id || "mac_dinh",
-    pkgName: row.package_name || "Mặc định",
-    deposit: Number(row.deposit_amount || 0),
-    paidVia: row.paid_via || "VietQR",
-    paidAt: row.paid_at ? new Date(row.paid_at).toISOString() : null,
-    rescheduled: row.rescheduled_count || 0,
-    name: row.customer_name,
-    phone: row.customer_phone,
-  };
-
-  if (Number(row.refund_amount || 0) > 0) {
-    booking.refund = Number(row.refund_amount);
+  for (const [phone, rec] of otpStore.entries()) {
+    if (rec.exp <= now && rec.lockUntil <= now) {
+      otpStore.delete(phone);
+    }
   }
-  return booking;
+
+  for (const [phone, timestamps] of sendHistory.entries()) {
+    const recent = timestamps.filter((ts) => now - ts < OTP_SEND_WINDOW_MS);
+    if (recent.length === 0) {
+      sendHistory.delete(phone);
+    } else {
+      sendHistory.set(phone, recent);
+    }
+  }
+
+  for (const [token, session] of sessionStore.entries()) {
+    if (session.exp <= now) {
+      sessionStore.delete(token);
+    }
+  }
 }
 
-// Lấy chi tiết 1 đơn đặt bàn kèm thông tin tầng, khu vực, tên gói
-async function getBookingDetailByCode(dbClient, bookingCode) {
-  const result = await dbClient.query(
-    `
-    SELECT
-      r.booking_code, r.status, r.start_at, r.duration_min, r.guests,
-      r.table_id, t.floor_id, z.zone_name,
-      r.package_id, p.name AS package_name,
-      r.deposit_amount, r.paid_via, r.paid_at,
-      r.rescheduled_count, r.refund_amount,
-      r.customer_name, r.customer_phone
-    FROM reservations r
-    LEFT JOIN restaurant_tables t ON r.table_id = t.table_id
-    LEFT JOIN table_zones z ON t.zone_code = z.zone_code
-    LEFT JOIN setup_packages p ON r.package_id = p.package_id
-    WHERE r.booking_code = $1
-    `,
-    [bookingCode],
-  );
-
-  return result.rowCount > 0 ? mapReservationRow(result.rows[0]) : null;
+const cleanupTimer = setInterval(cleanupMemoryStores, CLEANUP_INTERVAL_MS);
+if (typeof cleanupTimer.unref === "function") {
+  cleanupTimer.unref();
 }
 
 /* =====================================================================
-   MIDDLEWARE KIỂM TRA PHIÊN TRA CỨU (TOKEN 15 PHÚT)
+   RATE LIMIT THEO IP (HTTP 429 — RATE_LIMITED)
    ===================================================================== */
-function requireLookupSession(req, res, next) {
+function createIpLimiter({ windowMs, max, message }) {
+  return rateLimit({
+    windowMs,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      const retryAt = req.rateLimit?.resetTime
+        ? new Date(req.rateLimit.resetTime).getTime()
+        : Date.now() + windowMs;
+      res.status(429).json({
+        ok: false,
+        code: "RATE_LIMITED",
+        retryAt,
+        message,
+      });
+    },
+  });
+}
+
+const otpSendIpLimiter = createIpLimiter({
+  windowMs: OTP_SEND_WINDOW_MS,
+  max: 15,
+  message: "Quá nhiều yêu cầu gửi mã từ thiết bị này. Vui lòng thử lại sau ít phút.",
+});
+
+const otpVerifyIpLimiter = createIpLimiter({
+  windowMs: OTP_SEND_WINDOW_MS,
+  max: 25,
+  message: "Quá nhiều lần xác minh từ thiết bị này. Vui lòng thử lại sau ít phút.",
+});
+
+/* =====================================================================
+   SO SÁNH OTP AN TOÀN THỜI GIAN (TIMING-SAFE)
+   ===================================================================== */
+function safeEqualCode(a, b) {
+  const bufA = Buffer.from(String(a || ""), "utf8");
+  const bufB = Buffer.from(String(b || ""), "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/* =====================================================================
+   MIDDLEWARE KIỂM TRA PHIÊN TRA CỨU (TOKEN 15 PHÚT / MEMBER JWT)
+   ===================================================================== */
+async function requireLookupSession(req, res, next) {
   const authHeader = req.headers.authorization || "";
   const token = authHeader.startsWith("Bearer ")
     ? authHeader.slice(7).trim()
     : "";
 
   if (!token) {
-    return res
-      .status(401)
-      .json({
-        ok: false,
-        code: "UNAUTHORIZED",
-        message: "Thiếu phiên xác minh.",
-      });
+    return res.status(401).json({
+      ok: false,
+      code: "UNAUTHORIZED",
+      message: "Thiếu phiên xác minh.",
+    });
   }
 
-  // Hỗ trợ tạm trường hợp thành viên bấm "Dùng số của tôi" ở FE
-  // TODO(BE): Sau này thay bằng xác thực JWT thật của nhánh Thành viên
+  // Hỗ trợ tạm nút "Dùng số của tôi" ở FE khi bật ALLOW_MEMBER_BYPASS=true
   if (token === "member") {
+    if (process.env.ALLOW_MEMBER_BYPASS !== "true") {
+      return res.status(401).json({
+        ok: false,
+        code: "UNAUTHORIZED",
+        message: "Phiên thành viên không hợp lệ. Vui lòng xác minh OTP hoặc đăng nhập lại.",
+      });
+    }
     const memberPhone = normalizePhone(req.headers["x-lookup-phone"]);
     if (!isValidVNPhone(memberPhone)) {
-      return res
-        .status(401)
-        .json({
-          ok: false,
-          code: "UNAUTHORIZED",
-          message: "Thiếu số điện thoại thành viên.",
-        });
+      return res.status(401).json({
+        ok: false,
+        code: "UNAUTHORIZED",
+        message: "Thiếu số điện thoại thành viên.",
+      });
     }
     req.lookupPhone = memberPhone;
     return next();
   }
 
+  // 1. Kiểm tra phiên tra cứu đang lưu trên RAM
   const session = sessionStore.get(token);
-  if (!session || session.exp < Date.now()) {
-    sessionStore.delete(token);
-    return res
-      .status(401)
-      .json({
+  if (session) {
+    if (session.exp < Date.now()) {
+      sessionStore.delete(token);
+      return res.status(401).json({
         ok: false,
         code: "SESSION_EXPIRED",
         message: "Phiên xác minh đã hết hạn.",
       });
+    }
+    req.lookupPhone = session.phone;
+    return next();
   }
 
-  req.lookupPhone = session.phone;
-  return next();
+  // 2. Fallback: chấp nhận JWT LOOKUP hoặc JWT thành viên USER hợp lệ
+  try {
+    const decoded = verifyToken(token);
+    if (decoded.type === "LOOKUP" && decoded.phone) {
+      req.lookupPhone = normalizePhone(decoded.phone);
+      return next();
+    }
+    if (decoded.type === "USER" && decoded.sub) {
+      const uRes = await query("SELECT phone FROM users WHERE user_id = $1", [
+        decoded.sub,
+      ]);
+      if (uRes.rowCount > 0 && isValidVNPhone(uRes.rows[0].phone)) {
+        req.lookupPhone = normalizePhone(uRes.rows[0].phone);
+        return next();
+      }
+    }
+  } catch (_) {
+    // Rơi xuống trả 401 SESSION_EXPIRED bên dưới
+  }
+
+  return res.status(401).json({
+    ok: false,
+    code: "SESSION_EXPIRED",
+    message: "Phiên xác minh đã hết hạn.",
+  });
 }
 
 /* =====================================================================
    API 1: POST /api/tra-cuu/otp — Gửi mã OTP 6 số
    ===================================================================== */
-router.post("/otp", (req, res) => {
+router.post("/otp", otpSendIpLimiter, (req, res) => {
   const rawPhone = req.body?.phone;
   if (!isValidVNPhone(rawPhone)) {
-    return res.json({ ok: false, code: "INVALID_PHONE" });
+    return res.status(400).json({
+      ok: false,
+      code: "INVALID_PHONE",
+      message: "Số điện thoại không hợp lệ (10 chữ số, bắt đầu bằng 0).",
+    });
   }
 
   const phone = normalizePhone(rawPhone);
   const now = Date.now();
-
-  // Kiểm tra SĐT có đang bị khóa do nhập sai quá 5 lần không
   const existing = otpStore.get(phone);
+
+  // 1. Kiểm tra SĐT đang bị khóa do nhập sai quá 5 lần
   if (existing && existing.lockUntil > now) {
-    return res.json({ ok: false, code: "LOCKED", retryAt: existing.lockUntil });
+    return res.json({
+      ok: false,
+      code: "LOCKED",
+      retryAt: existing.lockUntil,
+      message: "Bạn đã nhập sai quá số lần cho phép. Vui lòng thử lại sau 15 phút.",
+    });
   }
 
-  // Kiểm tra giới hạn gửi tối đa 5 lần / 10 phút
+  // 2. Sửa lỗi OTP #1: chặn gửi liên tiếp trong vòng 60 giây (COOLDOWN)
+  if (existing && existing.sentAt && now - existing.sentAt < OTP_RESEND_SEC * 1000) {
+    const retryAt = existing.sentAt + OTP_RESEND_SEC * 1000;
+    const waitSec = Math.max(1, Math.ceil((retryAt - now) / 1000));
+    return res.json({
+      ok: false,
+      code: "COOLDOWN",
+      waitSec,
+      retryAt,
+      message: `Vui lòng chờ ${waitSec} giây trước khi gửi lại mã.`,
+    });
+  }
+
+  // 3. Kiểm tra giới hạn gửi tối đa 5 lần / 10 phút / SĐT
   const recentSends = (sendHistory.get(phone) || []).filter(
-    (ts) => now - ts < 10 * 60 * 1000,
+    (ts) => now - ts < OTP_SEND_WINDOW_MS,
   );
   if (recentSends.length >= OTP_MAX_SEND_10MIN) {
     return res.json({
       ok: false,
       code: "TOO_MANY",
-      retryAt: recentSends[0] + 10 * 60 * 1000,
+      retryAt: recentSends[0] + OTP_SEND_WINDOW_MS,
+      message: "Bạn đã yêu cầu gửi mã quá nhiều lần. Vui lòng thử lại sau ít phút.",
     });
   }
 
   recentSends.push(now);
   sendHistory.set(phone, recentSends);
 
+  // Sửa lỗi OTP #2: không reset bộ đếm nhập sai khi gửi lại mã trong cùng kỳ hiệu lực
+  const prevWrong =
+    existing &&
+    existing.exp > now &&
+    !(existing.lockUntil > 0 && existing.lockUntil <= now)
+      ? existing.wrong
+      : 0;
+
   // Sinh mã 6 chữ số ngẫu nhiên
   const code = String(crypto.randomInt(100000, 1000000));
   otpStore.set(phone, {
     code,
     exp: now + OTP_TTL_MS,
-    wrong: 0,
+    sentAt: now,
+    wrong: prevWrong,
     lockUntil: 0,
   });
 
-  console.log(`📲 [OTP DEMO] SĐT ${phone} -> Mã xác minh: ${code}`);
+  if (process.env.NODE_ENV !== "production") {
+    console.log(`📲 [OTP DEMO] SĐT ${phone} -> Mã xác minh: ${code}`);
+  }
 
-  // Trả kèm devCode để bạn test trực tiếp trên giao diện đồ án (khi lên bản thật gắn SMS thì xóa devCode)
-  return res.json({
+  // Sửa lỗi OTP #3: chỉ trả devCode ở môi trường phát triển, không lộ trên production
+  const payload = {
     ok: true,
     resendIn: OTP_RESEND_SEC,
-    devCode: code,
-  });
+  };
+  if (process.env.NODE_ENV !== "production") {
+    payload.devCode = code;
+  }
+
+  return res.json(payload);
 });
 
 /* =====================================================================
    API 2: POST /api/tra-cuu/otp/xac-minh — Kiểm tra OTP & cấp phiên 15 phút
    ===================================================================== */
-router.post("/otp/xac-minh", (req, res) => {
-  const phone = normalizePhone(req.body?.phone);
-  const inputCode = String(req.body?.code || "").trim();
-  const now = Date.now();
+router.post("/otp/xac-minh", otpVerifyIpLimiter, (req, res) => {
+  const rawPhone = req.body?.phone;
+  if (!isValidVNPhone(rawPhone)) {
+    return res.status(400).json({
+      ok: false,
+      code: "INVALID_PHONE",
+      message: "Số điện thoại không hợp lệ.",
+    });
+  }
 
+  const phone = normalizePhone(rawPhone);
+  const inputCode = String(req.body?.code || "").trim();
+  if (!/^\d{6}$/.test(inputCode)) {
+    return res.status(400).json({
+      ok: false,
+      code: "INVALID_OTP_FORMAT",
+      message: "Mã OTP phải gồm đúng 6 chữ số.",
+    });
+  }
+
+  const now = Date.now();
   const record = otpStore.get(phone);
   if (!record) {
-    return res.json({ ok: false, code: "EXPIRED" });
-  }
-  if (record.lockUntil > now) {
-    return res.json({ ok: false, code: "LOCKED", retryAt: record.lockUntil });
-  }
-  if (record.exp < now) {
-    otpStore.delete(phone);
-    return res.json({ ok: false, code: "EXPIRED" });
+    return res.json({
+      ok: false,
+      code: "EXPIRED",
+      message: "Mã OTP đã hết hạn hoặc không tồn tại.",
+    });
   }
 
-  if (inputCode !== record.code) {
+  if (record.lockUntil > now) {
+    return res.json({
+      ok: false,
+      code: "LOCKED",
+      retryAt: record.lockUntil,
+      message: "Bạn đã nhập sai quá số lần cho phép. Vui lòng thử lại sau 15 phút.",
+    });
+  }
+
+  if (record.exp < now) {
+    otpStore.delete(phone);
+    return res.json({
+      ok: false,
+      code: "EXPIRED",
+      message: "Mã OTP đã hết hạn (5 phút). Vui lòng gửi lại mã mới.",
+    });
+  }
+
+  if (!safeEqualCode(inputCode, record.code)) {
     record.wrong += 1;
     if (record.wrong >= OTP_MAX_WRONG) {
       record.lockUntil = now + OTP_LOCK_MS;
       otpStore.set(phone, record);
-      return res.json({ ok: false, code: "LOCKED", retryAt: record.lockUntil });
+      return res.json({
+        ok: false,
+        code: "LOCKED",
+        retryAt: record.lockUntil,
+        message: "Bạn đã nhập sai 5 lần. Tra cứu tạm khóa 15 phút.",
+      });
     }
     otpStore.set(phone, record);
     return res.json({
       ok: false,
       code: "WRONG",
       left: OTP_MAX_WRONG - record.wrong,
+      message: `Mã chưa đúng. Bạn còn ${OTP_MAX_WRONG - record.wrong} lần thử.`,
     });
   }
 
-  // Đúng mã -> xóa OTP và tạo phiên 15 phút
+  // Đúng mã -> xóa OTP và cấp token phiên 15 phút (JWT LOOKUP đồng bộ với /api/don-hang/:code/huy)
   otpStore.delete(phone);
-  const token = crypto.randomBytes(24).toString("hex");
+  const token = signLookupToken(phone);
   const expiresAt = now + SESSION_TTL_MS;
   sessionStore.set(token, { phone, exp: expiresAt });
 
@@ -234,46 +360,17 @@ router.post("/otp/xac-minh", (req, res) => {
 });
 
 /* =====================================================================
-   API 3: GET /api/tra-cuu/lich-su — Lấy danh sách đặt bàn theo SĐT đã xác minh
+   API 3: GET /api/tra-cuu/lich-su — Lấy lịch sử đặt bàn & đơn giao theo SĐT
    ===================================================================== */
 router.get("/lich-su", requireLookupSession, async (req, res) => {
-  const phone = req.lookupPhone;
-
   try {
-    await cleanupExpiredBookings();
-
-    const result = await pool.query(
-      `
-      SELECT
-        r.booking_code, r.status, r.start_at, r.duration_min, r.guests,
-        r.table_id, t.floor_id, z.zone_name,
-        r.package_id, p.name AS package_name,
-        r.deposit_amount, r.paid_via, r.paid_at,
-        r.rescheduled_count, r.refund_amount,
-        r.customer_name, r.customer_phone
-      FROM reservations r
-      LEFT JOIN restaurant_tables t ON r.table_id = t.table_id
-      LEFT JOIN table_zones z ON t.zone_code = z.zone_code
-      LEFT JOIN setup_packages p ON r.package_id = p.package_id
-      WHERE r.customer_phone = $1
-      ORDER BY r.start_at DESC
-      `,
-      [phone],
-    );
-
-    const bookings = result.rows.map(mapReservationRow);
-    const customerName = bookings.length > 0 ? bookings[0].name : "";
-
-    return res.json({
-      name: customerName,
-      bookings,
-      orders: [], // Nhánh đơn giao hàng sẽ nối bổ sung sau
-    });
+    const history = await getLookupHistoryByPhone(req.lookupPhone);
+    return res.json(history);
   } catch (err) {
     console.error("❌ [GET /api/tra-cuu/lich-su] Lỗi:", err.message);
     return res.status(500).json({
       ok: false,
-      message: "Không thể tải lịch sử đặt bàn.",
+      message: "Không thể tải lịch sử tra cứu.",
       detail: err.message,
     });
   }
