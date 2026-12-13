@@ -370,6 +370,8 @@
     areas: (qs = '') => apiRequest(`/api/dia-chi/khu-vuc${qs}`),
     wards: (qs = '') => apiRequest(`/api/dia-chi/phuong-xa${qs}`),
     createOrder: (b) => apiRequest('/api/don-hang', { method: 'POST', body: b }),
+    reportOrderTransfer: (code) => apiRequest(`/api/don-hang/${encodeURIComponent(code)}/bao-da-chuyen`, { method: 'POST' }),
+    changeOrderPayMethod: (code, payMethod) => apiRequest(`/api/don-hang/${encodeURIComponent(code)}/phuong-thuc`, { method: 'PATCH', body: { payMethod } }),
     confirmOrderPayment: (code) => apiRequest(`/api/don-hang/${encodeURIComponent(code)}/xac-nhan-thanh-toan`, { method: 'POST' }),
     getOrder: (code) => apiRequest(`/api/don-hang/${encodeURIComponent(code)}`),
     cancelOrder: (code, reason) => apiRequest(`/api/don-hang/${encodeURIComponent(code)}/huy`, { method: 'POST', body: { reason } }),
