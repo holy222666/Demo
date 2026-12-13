@@ -14,14 +14,37 @@ document.addEventListener('fb:ready', () => {
   }).join('');
   $('#loved').innerHTML = ['burrata', 'lasagna', 'bolognese', 'risotto-kem'].map(id => FB.dishCard(FB_DATA.byId(id), { tag: '' })).join('');
 
+  const COUPON_RULES = {
+    FREESHIP: { minOrder: 300000, channel: 'ship' },
+    FIAB20: { minOrder: 300000, channel: 'all' },
+  };
+  function validateCoupon(code, sub, curMode) {
+    if (!code) return { valid: false, reason: '' };
+    const c = FB_DATA.coupons[code];
+    if (!c) return { valid: false, reason: `Mã ${code} không tồn tại hoặc không áp dụng cho đơn này. Xem mã còn hiệu lực trong mục <a href="khuyen_mai.html">Khuyến mãi</a>.` };
+    if (c.expired) return { valid: false, reason: `Mã ${code} đã hết hạn ngày ${c.expiredAt}. Xem mã còn hiệu lực trong mục <a href="khuyen_mai.html">Khuyến mãi</a>.` };
+    const rule = COUPON_RULES[code] || {};
+    const minOrder = c.minOrder || rule.minOrder || 0;
+    const channel = c.channel || rule.channel || 'all';
+    if (channel === 'ship' && curMode !== 'ship') {
+      return { valid: false, reason: `Mã ${code} chỉ áp dụng cho đơn giao hàng.` };
+    }
+    if (minOrder > 0 && sub < minOrder) {
+      return { valid: false, reason: `Mã ${code} chỉ áp dụng cho đơn từ ${vnd(minOrder)}đ (thiếu ${vnd(minOrder - sub)}đ).` };
+    }
+    return { valid: true, couponObj: c };
+  }
+
   function calc() {
     const items = Cart.get(); const sel = items.filter((_, i) => !off.has(i));
     const sub = sel.reduce((s, i) => s + i.qty * i.unit, 0); const portions = sel.reduce((s, i) => s + i.qty, 0);
     const fee = mode === 'ship' ? SHIP_FEE : 0;
-    const c = coupon && FB_DATA.coupons[coupon];
+    const check = validateCoupon(coupon, sub, mode);
+    const activeCoupon = check.valid ? coupon : null;
+    const c = check.valid ? check.couponObj : null;
     let disc = 0;
-    if (c && !c.expired) { if (c.type === 'ship') disc = fee; else if (c.type === 'percent') disc = Math.round(sub * c.value / 100); else if (c.type === 'fixed') disc = Math.min(c.value, sub); }
-    return { items, sel, sub, portions, fee, disc, total: Math.max(0, sub + fee - disc) };
+    if (c) { if (c.type === 'ship') disc = fee; else if (c.type === 'percent') disc = Math.round(sub * c.value / 100); else if (c.type === 'fixed') disc = Math.min(c.value, sub); }
+    return { items, sel, sub, portions, fee, disc, activeCoupon, total: Math.max(0, sub + fee - disc) };
   }
 
   function render() {
@@ -52,7 +75,8 @@ document.addEventListener('fb:ready', () => {
     $('#min-alert').hidden = !lack;
     if (lack) { $('#min-text').textContent = `Thêm ${vnd(MIN_ORDER - r.sub)}đ để đạt đơn giao hàng tối thiểu ${vnd(MIN_ORDER)}đ`; $('#min-bar').style.width = (r.sub / MIN_ORDER * 100) + '%'; }
     $('#go').classList.toggle('is-disabled', lack || r.sel.length === 0);
-    try { sessionStorage.setItem('fb_checkout', JSON.stringify({ items: r.sel, sub: r.sub, fee: r.fee, disc: r.disc, total: r.total, mode, coupon, note: $('#note').value })); } catch (e) {}
+    showCoupon(r.activeCoupon);
+    try { sessionStorage.setItem('fb_checkout', JSON.stringify({ items: r.sel, sub: r.sub, fee: r.fee, disc: r.disc, total: r.total, mode, coupon: r.activeCoupon, note: $('#note').value })); } catch (e) {}
   }
   window.FB_CART_RENDER = render;
   document.addEventListener('cart:change', () => render());
@@ -72,17 +96,19 @@ document.addEventListener('fb:ready', () => {
   $('#note').addEventListener('input', render);
 
   // Mã ưu đãi (E09)
-  function showCoupon() {
-    $('#coupon-ok').hidden = !coupon; $('#coupon-err').hidden = true; $('#coupon').classList.remove('is-error');
-    if (coupon) $('#coupon-label').textContent = FB_DATA.coupons[coupon].label;
+  function showCoupon(activeCode = calc().activeCoupon) {
+    $('#coupon-ok').hidden = !activeCode; $('#coupon-err').hidden = true; $('#coupon').classList.remove('is-error');
+    if (activeCode && FB_DATA.coupons[activeCode]) $('#coupon-label').textContent = FB_DATA.coupons[activeCode].label;
   }
   $('#coupon').addEventListener('submit', e => {
     e.preventDefault(); const code = e.target.code.value.trim().toUpperCase(); if (!code) return;
-    const c = FB_DATA.coupons[code];
-    if (c && !c.expired) { coupon = code; e.target.code.value = ''; showCoupon(); render(); return; }
-    coupon = null; $('#coupon-ok').hidden = true; $('#coupon').classList.add('is-error'); $('#coupon-err').hidden = false;
-    $('#coupon-msg').innerHTML = c && c.expired ? `Mã ${code} đã hết hạn ngày ${c.expiredAt}. Xem mã còn hiệu lực trong mục <a href="khuyen_mai.html">Khuyến mãi</a>.` : `Mã ${code} không tồn tại hoặc không áp dụng cho đơn này. Xem mã còn hiệu lực trong mục <a href="khuyen_mai.html">Khuyến mãi</a>.`;
+    const r = calc();
+    const check = validateCoupon(code, r.sub, mode);
+    if (check.valid) { coupon = code; e.target.code.value = ''; render(); return; }
+    coupon = null;
     render();
+    $('#coupon-ok').hidden = true; $('#coupon').classList.add('is-error'); $('#coupon-err').hidden = false;
+    $('#coupon-msg').innerHTML = check.reason;
   });
   $('#coupon-rm').addEventListener('click', () => { coupon = null; showCoupon(); render(); });
   showCoupon(); render();
