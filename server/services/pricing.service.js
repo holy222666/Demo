@@ -3,7 +3,7 @@ const STANDARD_SHIP_FEE = 25000;
 
 async function calculateOrderPricing(
   client,
-  { items, isPickup, couponCode = null, voucherCode = null, user = null },
+  { items, isPickup, couponCode = null, voucherCode = null, payMethod = "cod", user = null },
 ) {
   if (!Array.isArray(items) || items.length === 0) {
     const err = new Error("Giỏ hàng trống, không thể tạo đơn.");
@@ -218,6 +218,11 @@ async function calculateOrderPricing(
 
   if (user && user.tier_id === "PLATINUM") {
     discountAmount += Math.round(subtotal * 0.1);
+  }
+
+  // Ưu đãi ví ZaloPay (giảm 10.000đ khớp UI thanh_toan.html)
+  if (String(payMethod || "").toLowerCase() === "zalopay") {
+    discountAmount += 10000;
   }
 
   discountAmount = Math.min(discountAmount, subtotal + shipFee);
