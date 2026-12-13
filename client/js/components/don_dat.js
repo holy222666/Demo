@@ -36,7 +36,10 @@ window.FB_DON = (function () {
   const money = n => FB.money(n || 0);
   const tableLabel = b => `${b.tableId} · Tầng ${b.floor}`;
   const MAP_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Fiabesco Palace 68 Lê Lợi Quận 1 TP Hồ Chí Minh');
-  const tag = ([label, tone]) => `<span class="dd-tag dd-tag--${tone}"><i></i>${label}</span>`;
+  const tag = (st) => {
+    const [label, tone] = Array.isArray(st) ? st : ['Đang xử lý', 'gray'];
+    return `<span class="dd-tag dd-tag--${tone}"><i></i>${label}</span>`;
+  };
 
   /* ================= THẺ ĐẶT BÀN ================= */
   function bookingsHtml(list, opts = {}) {
@@ -133,7 +136,7 @@ window.FB_DON = (function () {
           : `<a class="dd-btn dd-btn--ghost" href="${T().HOTLINE_TEL}">${I('phone')}Liên hệ hỗ trợ</a>`}
         <a class="dd-btn dd-btn--navy" href="theo_doi_don_hang.html?ma=${encodeURIComponent(o.code)}">Theo dõi đơn hàng${I('arrow-right')}</a>
       </div>
-      <p class="dd-note">${I('clock')}<span>${canCancel ? 'Bạn có thể hủy khi nhà hàng còn đang chuẩn bị món, trước khi đơn được giao cho tài xế.' : `Đơn đang giao nên không thể hủy. Cần hỗ trợ? Gọi <a href="${T().HOTLINE_TEL}">${T().HOTLINE}</a>.`}</span></p>
+      <p class="dd-note">${I('clock')}<span>${o.status === 'pending_payment' ? 'Đơn đang chờ bạn hoàn tất thanh toán (giữ tối đa 15 phút).' : o.status === 'awaiting_verification' ? 'Nhà hàng đang đối soát giao dịch chuyển khoản của bạn.' : canCancel ? 'Bạn có thể hủy khi nhà hàng còn đang chuẩn bị món, trước khi đơn được giao cho tài xế.' : `Đơn đang giao nên không thể hủy. Cần hỗ trợ? Gọi <a href="${T().HOTLINE_TEL}">${T().HOTLINE}</a>.`}</span></p>
     </article>`;
   }
   function orderRow(o) {
