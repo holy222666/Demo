@@ -233,7 +233,62 @@ document.addEventListener('fb:ready', () => {
     return s + crc16(s);
   }
 
-  async function openQrPaymentModal(rawPay, total) {
+  let currentOrderCode = null;
+  let countdownTimer = null;
+
+  function stopCountdown() {
+    if (countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+  }
+
+  function startCountdown(expiresAtIso, el, onExpire) {
+    stopCountdown();
+    if (!el || !expiresAtIso) return;
+    const targetMs = new Date(expiresAtIso).getTime();
+    const tick = () => {
+      const diff = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+      const mm = String(Math.floor(diff / 60)).padStart(2, '0');
+      const ss = String(diff % 60).padStart(2, '0');
+      el.textContent = `${mm}:${ss}`;
+      if (diff <= 0) {
+        stopCountdown();
+        el.textContent = '00:00 (Hết hạn)';
+        if (typeof onExpire === 'function') onExpire();
+      }
+    };
+    tick();
+    countdownTimer = setInterval(tick, 1000);
+  }
+
+  function downloadQrSvgAsPng(svgEl, filename) {
+    if (!svgEl) return;
+    const svgData = new XMLSerializer().serializeToString(svgEl);
+    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const size = 480;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      const a = document.createElement('a');
+      a.download = filename;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  }
+
+  async function openPaymentModal(rawPay, payMethod, order) {
+    const isVietQr = payMethod === 'vietqr';
     let bank = (window.FB_DAT_COC && FB_DAT_COC.BANK) || {
       bankName: 'Vietcombank',
       bin: '970436',
@@ -241,118 +296,159 @@ document.addEventListener('fb:ready', () => {
       accountName: 'NGUYEN TRAN PHU CUONG',
       transferPrefix: 'FIAB',
     };
-    try {
-      const bRes = await FB.api.bankAccount();
-      if (bRes && bRes.ok && bRes.accountNo) bank = bRes;
-    } catch (_) {}
+    let transferContent = `${bank.transferPrefix || 'FIAB'} ${order.code}`.toUpperCase();
+    let extraHtml = '';
 
-    const refCode = String(Date.now()).slice(-6);
-    const content = `${bank.transferPrefix || 'FIAB'} DON ${refCode}`.toUpperCase();
-    const qrPayload = buildOrderVietQR(bank, total, content);
-    const qrSvg = renderQrSvg(qrPayload, 200);
+    if (isVietQr) {
+      try {
+        const bRes = await FB.api.bankAccount();
+        if (bRes && bRes.ok && bRes.accountNo) bank = bRes;
+      } catch (_) {}
+      transferContent = `${bank.transferPrefix || 'FIAB'} ${order.code}`.toUpperCase();
+      const qrPayload = buildOrderVietQR(bank, order.total, transferContent);
+      const qrSvg = renderQrSvg(qrPayload, 200);
+      extraHtml = `
+        <div style="width:100%;display:flex;flex-direction:column;gap:12px;margin-top:4px">
+          <div style="display:flex;justify-content:center;align-items:center;gap:8px;font-size:13px;color:#b45309;font-weight:600">
+            <span>Thời gian giữ đơn còn lại:</span>
+            <span data-countdown style="font-variant-numeric:tabular-nums">--:--</span>
+          </div>
+          <div data-qr-wrap style="display:flex;flex-direction:column;align-items:center;gap:8px">
+            ${qrSvg}
+            <button type="button" data-download-qr style="padding:6px 14px;border:1px solid #d4cbbd;border-radius:8px;background:#fff;cursor:pointer;font-size:12px;font-weight:600;color:#1d2b3a">Tải ảnh mã QR (PNG)</button>
+          </div>
+          <div style="background:#f9f6f0;border:1px solid #e6dfd3;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.6;text-align:left">
+            <div class="between"><span class="c-gray">Mã đơn hàng</span><strong>#${esc(order.code)}</strong></div>
+            <div class="between"><span class="c-gray">Ngân hàng</span><strong>${esc(bank.bankName)}</strong></div>
+            <div class="between"><span class="c-gray">Số tài khoản</span><strong>${esc(bank.accountNo)}</strong></div>
+            <div class="between"><span class="c-gray">Chủ tài khoản</span><strong>${esc(bank.accountName)}</strong></div>
+            <div class="between"><span class="c-gray">Số tiền</span><strong class="c-wine">${money(order.total)}</strong></div>
+            <div class="between" style="align-items:center;gap:8px">
+              <span class="c-gray">Nội dung CK</span>
+              <span><strong>${esc(transferContent)}</strong> <button type="button" data-copy-ck="${esc(transferContent)}" style="margin-left:6px;padding:2px 8px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;font-size:12px">Sao chép</button></span>
+            </div>
+          </div>
+          <p class="t-caption c-wine" style="margin:0;text-align:center">Vui lòng chuyển khoản đúng số tiền & nội dung rồi bấm “Tôi đã chuyển khoản”.</p>
+        </div>`;
+    } else {
+      transferContent = `${payMethod.toUpperCase()} ${order.code}`;
+      extraHtml = `
+        <div style="width:100%;display:flex;flex-direction:column;gap:12px;margin-top:4px">
+          <div style="display:flex;justify-content:center;align-items:center;gap:8px;font-size:13px;color:#b45309;font-weight:600">
+            <span>Thời gian giữ đơn còn lại:</span>
+            <span data-countdown style="font-variant-numeric:tabular-nums">--:--</span>
+          </div>
+          <div style="background:#f9f6f0;border:1px solid #e6dfd3;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.7;text-align:left">
+            <div class="between"><span class="c-gray">Mã đơn hàng</span><strong>#${esc(order.code)}</strong></div>
+            <div class="between"><span class="c-gray">Phương thức</span><strong>${esc(rawPay)}</strong></div>
+            <div class="between"><span class="c-gray">Số tiền thanh toán</span><strong class="c-wine">${money(order.total)}</strong></div>
+            <div class="between"><span class="c-gray">Mã tham chiếu</span><strong>${esc(transferContent)}</strong></div>
+          </div>
+          <p class="t-caption c-gray" style="margin:0;text-align:center">Sau khi hoàn tất thanh toán qua ${esc(rawPay)}, bấm “Tôi đã thanh toán” để gửi yêu cầu đối soát tới nhà hàng.</p>
+        </div>`;
+    }
 
     const modalEl = FB.modal({
       id: 'm-qr-pay',
       icon: 'credit-card',
       tone: 'navy',
       title: `Thanh toán qua ${esc(rawPay)}`,
-      desc: `Vui lòng quét mã VietQR bên dưới để chuyển khoản đúng số tiền trước khi xác nhận đơn hàng.`,
-      extra: `
-        <div style="width:100%;display:flex;flex-direction:column;gap:12px;margin-top:4px">
-          ${qrSvg}
-          <div style="background:#f9f6f0;border:1px solid #e6dfd3;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.6;text-align:left">
-            <div class="between"><span class="c-gray">Ngân hàng</span><strong>${esc(bank.bankName)}</strong></div>
-            <div class="between"><span class="c-gray">Số tài khoản</span><strong>${esc(bank.accountNo)}</strong></div>
-            <div class="between"><span class="c-gray">Chủ tài khoản</span><strong>${esc(bank.accountName)}</strong></div>
-            <div class="between"><span class="c-gray">Số tiền</span><strong class="c-wine">${money(total)}</strong></div>
-            <div class="between" style="align-items:center;gap:8px">
-              <span class="c-gray">Nội dung CK</span>
-              <span><strong>${esc(content)}</strong> <button type="button" data-copy-ck="${esc(content)}" style="margin-left:6px;padding:2px 8px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;font-size:12px">Sao chép</button></span>
-            </div>
-          </div>
-          <p class="t-caption c-wine" style="margin:0;text-align:center">Đơn hàng chưa được tạo cho đến khi bạn chuyển khoản và bấm “Tôi đã chuyển khoản”.</p>
-        </div>`,
+      desc: isVietQr
+        ? `Quét mã VietQR bên dưới để chuyển khoản cho đơn hàng #${esc(order.code)}.`
+        : `Xác nhận thanh toán trực tuyến cho đơn hàng #${esc(order.code)}.`,
+      extra: extraHtml,
       actions: [
         { label: 'Hủy / Đổi phương thức', style: 'outline', attr: 'data-close' },
-        { label: 'Tôi đã chuyển khoản', style: 'wine', attr: 'data-confirm-paid' },
+        { label: isVietQr ? 'Tôi đã chuyển khoản' : 'Tôi đã thanh toán', style: 'wine', attr: 'data-confirm-paid' },
       ],
     });
     FB.openModal('m-qr-pay');
 
+    const okBtn = modalEl.querySelector('[data-confirm-paid]');
+    const cdEl = modalEl.querySelector('[data-countdown]');
+    startCountdown(order.paymentExpiresAt, cdEl, () => {
+      if (okBtn) okBtn.disabled = true;
+      FB.toast('Đơn hàng đã hết thời gian thanh toán', 'Vui lòng đặt lại đơn hàng mới.', '', '');
+    });
+
+    const closeBtn = modalEl.querySelector('[data-close]');
+    if (closeBtn) closeBtn.addEventListener('click', stopCountdown);
+
     const copyBtn = modalEl.querySelector('[data-copy-ck]');
     if (copyBtn) {
       copyBtn.addEventListener('click', () => {
-        navigator.clipboard?.writeText(content).catch(() => {});
-        FB.toast('Đã sao chép nội dung chuyển khoản', content, '', '', 'navy');
+        navigator.clipboard?.writeText(transferContent).catch(() => {});
+        FB.toast('Đã sao chép nội dung chuyển khoản', transferContent, '', '', 'navy');
       });
     }
-    const okBtn = modalEl.querySelector('[data-confirm-paid]');
+
+    const dlBtn = modalEl.querySelector('[data-download-qr]');
+    if (dlBtn) {
+      dlBtn.addEventListener('click', () => {
+        const svgEl = modalEl.querySelector('[data-qr-wrap] svg');
+        downloadQrSvgAsPng(svgEl, `VietQR-${order.code}.png`);
+      });
+    }
+
     if (okBtn) {
-      okBtn.addEventListener('click', () => {
-        FB.closeModal('m-qr-pay');
-        finish(content, { awaitRestaurantConfirm: true });
-      });
-    }
-  }
-
-  function openWaitingRestaurantModal(order, transferNote) {
-    const el = FB.modal({
-      id: 'm-qr-wait',
-      icon: 'clock',
-      tone: 'navy',
-      title: 'Chờ nhà hàng xác nhận chuyển khoản',
-      desc: `Hệ thống đã ghi nhận thông báo chuyển khoản cho đơn #${esc(order.code)}. Vui lòng chờ nhà hàng đối soát giao dịch.`,
-      extra: `
-        <div style="width:100%;display:flex;flex-direction:column;gap:10px;margin-top:4px">
-          <div style="background:#f9f6f0;border:1px solid #e6dfd3;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.6;text-align:left">
-            <div class="between"><span class="c-gray">Mã đơn hàng</span><strong>#${esc(order.code)}</strong></div>
-            <div class="between"><span class="c-gray">Số tiền</span><strong class="c-wine">${money(order.total)}</strong></div>
-            <div class="between"><span class="c-gray">Nội dung CK</span><strong>${esc(transferNote)}</strong></div>
-            <div class="between"><span class="c-gray">Trạng thái</span><strong style="color:#b45309">Chờ nhà hàng xác nhận tiền về</strong></div>
-          </div>
-          <p class="t-caption c-gray" style="margin:0;text-align:center">Ở bản đồ án (Sandbox), bạn có thể bấm nút bên dưới để mô phỏng nhà hàng xác nhận đã nhận được tiền.</p>
-        </div>`,
-      actions: [
-        { label: 'Đóng', style: 'outline', attr: 'data-close' },
-        { label: 'Xem trạng thái đơn', style: 'outline', href: 'theo_doi_don_hang.html' },
-        { label: 'Xác nhận đã nhận tiền (Sandbox)', style: 'wine', attr: 'data-sandbox-confirm' },
-      ],
-    });
-    FB.openModal('m-qr-wait');
-
-    const sbBtn = el.querySelector('[data-sandbox-confirm]');
-    if (sbBtn) {
-      sbBtn.addEventListener('click', async () => {
-        sbBtn.disabled = true;
+      okBtn.addEventListener('click', async () => {
+        okBtn.disabled = true;
         try {
-          const res = await FB.api.confirmOrderPayment(order.code);
-          if (!res.ok) {
-            FB.toast('Không thể xác nhận thanh toán', res.message || 'Vui lòng thử lại.', '', '');
-            sbBtn.disabled = false;
+          const rep = await FB.api.reportOrderTransfer(order.code);
+          if (!rep || !rep.ok) {
+            FB.toast('Không thể ghi nhận thanh toán', (rep && rep.message) || 'Vui lòng thử lại.', '', '');
+            okBtn.disabled = false;
             return;
           }
-          order.paid = true;
+          stopCountdown();
+          order.status = 'awaiting_verification';
           try { sessionStorage.setItem('fb_order', JSON.stringify(order)); } catch (e) {}
-          FB.closeModal('m-qr-wait');
-          FB.toast('Nhà hàng đã xác nhận nhận tiền!', `Đơn #${order.code} đã được xác nhận thanh toán.`, '', '', 'navy');
-          FB.payProcessing(order.pay, order.total, () => { location.href = 'dat_hang_thanh_cong.html'; });
+          Cart.set([]);
+          currentOrderCode = null;
+          FB.closeModal('m-qr-pay');
+          openWaitingRestaurantModal(order, transferContent);
         } catch (_) {
           FB.toast('Không kết nối được máy chủ', 'Vui lòng thử lại.', '', '');
-          sbBtn.disabled = false;
+          okBtn.disabled = false;
         }
       });
     }
   }
 
-  async function finish(transferNote = '', opts = {}) {
+  function openWaitingRestaurantModal(order, transferNote) {
+    FB.modal({
+      id: 'm-qr-wait',
+      icon: 'clock',
+      tone: 'navy',
+      title: 'Chờ nhà hàng xác nhận thanh toán',
+      desc: `Hệ thống đã ghi nhận thông báo thanh toán cho đơn #${esc(order.code)}. Vui lòng chờ nhà hàng đối soát giao dịch.`,
+      extra: `
+        <div style="width:100%;display:flex;flex-direction:column;gap:10px;margin-top:4px">
+          <div style="background:#f9f6f0;border:1px solid #e6dfd3;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.6;text-align:left">
+            <div class="between"><span class="c-gray">Mã đơn hàng</span><strong>#${esc(order.code)}</strong></div>
+            <div class="between"><span class="c-gray">Số tiền</span><strong class="c-wine">${money(order.total)}</strong></div>
+            <div class="between"><span class="c-gray">Nội dung / Mã CK</span><strong>${esc(transferNote)}</strong></div>
+            <div class="between"><span class="c-gray">Trạng thái</span><strong style="color:#b45309">Chờ nhà hàng xác nhận tiền về</strong></div>
+          </div>
+          <p class="t-caption c-gray" style="margin:0;text-align:center">Bạn có thể đóng cửa sổ này hoặc chuyển sang trang theo dõi để xem trạng thái đơn hàng.</p>
+        </div>`,
+      actions: [
+        { label: 'Đóng', style: 'outline', attr: 'data-close' },
+        { label: 'Xem trạng thái đơn', style: 'wine', href: 'theo_doi_don_hang.html' },
+      ],
+    });
+    FB.openModal('m-qr-wait');
+  }
+
+  async function submitOrder() {
     const address = pickup ? null : readAddress();
     const total = totals(), fee = pickup ? 0 : 25000;
     const rawPay = $('.pay.is-active').dataset.pay || 'Tiền mặt';
     const payMethod = mapPayMethod(rawPay);
     const order = {
       name: form.name.value.trim(), phone: form.phone.value.trim(), email: form.email.value.trim(),
-      addr: pickup ? PICKUP_ADDR : address.full, // chuỗi hiển thị (tương thích trang theo dõi đơn)
-      address,                                   // các thành phần địa chỉ, để sửa/dùng lại
+      addr: pickup ? PICKUP_ADDR : address.full,
+      address,
       deliveryArea: address ? address.deliveryArea : null,
       pickup, apt: form.apt.value.trim(), pay: rawPay,
       paid: false,
@@ -360,27 +456,33 @@ document.addEventListener('fb:ready', () => {
     };
     const btn = $('#pay-btn'); if (btn) btn.disabled = true;
     try {
-      const res = await FB.api.createOrder({
-        items: data.items,
-        isPickup: pickup,
-        receiver: { name: order.name, phone: order.phone, email: order.email },
-        address: address ? {
-          street: address.street,
-          provinceId: address.provinceId,
-          deliveryAreaId: address.deliveryArea ? address.deliveryArea.id : null,
-          wardId: address.wardId,
-          apt: order.apt,
-        } : null,
-        orderNote: [data.note, transferNote ? `CK: ${transferNote}` : ''].filter(Boolean).join(' · '),
-        couponCode: data.coupon || null,
-        payMethod,
-        idempotencyKey: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      });
+      let res;
+      if (currentOrderCode) {
+        res = await FB.api.changeOrderPayMethod(currentOrderCode, payMethod);
+      } else {
+        res = await FB.api.createOrder({
+          items: data.items,
+          isPickup: pickup,
+          receiver: { name: order.name, phone: order.phone, email: order.email },
+          address: address ? {
+            street: address.street,
+            provinceId: address.provinceId,
+            deliveryAreaId: address.deliveryArea ? address.deliveryArea.id : null,
+            wardId: address.wardId,
+            apt: order.apt,
+          } : null,
+          orderNote: data.note || '',
+          couponCode: data.coupon || null,
+          payMethod,
+          idempotencyKey: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        });
+      }
       if (!res.ok) {
         if (res.code === 'OUT_OF_DELIVERY_ZONE' && address) { outOfZone(address.full); return; }
         FB.toast('Không thể tạo đơn hàng', res.message || 'Vui lòng kiểm tra lại thông tin.', '', '');
         return;
       }
+      currentOrderCode = res.order.code;
       order.code = res.order.code;
       order.placedAt = new Date(res.order.at).getTime();
       order.total = res.order.total;
@@ -388,6 +490,8 @@ document.addEventListener('fb:ready', () => {
       order.fee = res.order.shipFee;
       order.disc = res.order.discount;
       order.paid = Boolean(res.order.paid);
+      order.status = res.order.status;
+      order.paymentExpiresAt = res.order.paymentExpiresAt || new Date(Date.now() + 15 * 60 * 1000).toISOString();
     } catch (_) {
       FB.toast('Không kết nối được máy chủ', 'Vui lòng kiểm tra server Back-end trước khi đặt đơn.', '', '');
       return;
@@ -398,12 +502,13 @@ document.addEventListener('fb:ready', () => {
     if (address) {
       try { localStorage.setItem(SAVE_KEY, JSON.stringify({ street: address.street, provinceId: address.provinceId, areaId: address.deliveryArea ? address.deliveryArea.id : '', wardId: address.wardId, apt: order.apt })); } catch (e) {}
     }
-    Cart.set([]);
-    if (opts.awaitRestaurantConfirm) {
-      openWaitingRestaurantModal(order, transferNote);
+    if (payMethod === 'cod') {
+      Cart.set([]);
+      currentOrderCode = null;
+      FB.payProcessing(order.pay, order.total, () => { location.href = 'dat_hang_thanh_cong.html'; });
       return;
     }
-    FB.payProcessing(order.pay, order.total, () => { location.href = 'dat_hang_thanh_cong.html'; });
+    openPaymentModal(rawPay, payMethod, order);
   }
 
   form.addEventListener('submit', e => {
@@ -419,12 +524,7 @@ document.addEventListener('fb:ready', () => {
     renderShipTo();
     if (!pickup) { const a = readAddress(); if (isOutOfZone(a) || FB.demo === 'out-of-zone') { outOfZone(a.full); return; } }
     if (FB.demo === 'payment-failed') { payFailed(); return; }
-    const rawPay = $('.pay.is-active').dataset.pay || 'Tiền mặt';
-    if (mapPayMethod(rawPay) === 'cod') {
-      finish();
-    } else {
-      openQrPaymentModal(rawPay, totals());
-    }
+    submitOrder();
   });
   form.terms.addEventListener('change', () => { $('#terms').classList.toggle('is-error', !form.terms.checked); $('#pay-btn').style.opacity = form.terms.checked ? '' : .45; });
 });
