@@ -106,6 +106,7 @@
 /* ---------- Xem nhanh món / Chi tiết combo ---------- */
 .pp-rate{display:flex;align-items:center;gap:6px;font:400 14px/1.5 var(--f-sans);color:var(--gray)}
 .pp-rate .ic{width:16px;height:16px;color:var(--gold)}
+.pp-price-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .pp-chips{display:flex;gap:8px;flex-wrap:wrap}
 .pp-sizes{display:flex;gap:10px}
 .pp-size{flex:1;padding:10px 14px;border-radius:14px;background:#fff;border:1px solid var(--line);text-align:left;display:flex;flex-direction:column;gap:2px;transition:.2s}
@@ -113,8 +114,11 @@
 .pp-size small{font:400 13px/1.4 var(--f-sans);color:var(--gray)}
 .pp-size.is-active{background:var(--cream-2);border:1.5px solid var(--navy)}
 .pp-opt{display:flex;align-items:center;gap:10px;font:400 14px/1.55 var(--f-sans);color:var(--navy)}
-.pp-opt span{flex:1}
-.pp-opt em{font-style:normal;color:var(--gray)}
+.pp-opt .checkbox__box{flex:none;width:20px;height:20px}
+.pp-opt span:not(.checkbox__box){flex:1;min-width:0}
+.pp-opt em{font-style:normal;color:var(--gray);white-space:nowrap}
+.pp-quick-note{width:100%;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:#fff;font:400 14px/1.5 var(--f-sans);color:var(--navy);resize:vertical}
+.pp-quick-note:focus{outline:none;border-color:var(--navy);box-shadow:0 0 0 3px rgba(0,40,66,.08)}
 .pp-buy{display:flex;align-items:center;gap:12px}
 .pp-buy .btn{flex:1}
 .pp-combo-item{display:flex;align-items:center;gap:14px;padding:10px 12px;border-radius:14px;background:var(--cream-2);border:1px solid var(--line)}
