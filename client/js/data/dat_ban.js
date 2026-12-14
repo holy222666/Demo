@@ -245,9 +245,15 @@ window.FB_DAT_BAN = (function () {
 
     /** Giữ bàn 5 phút + tạo đơn chờ cọc: POST /api/dat-ban */
     async createBooking(payload) {
+      const token =
+        (window.FB && FB.api && typeof FB.api.getToken === "function"
+          ? FB.api.getToken()
+          : null) || localStorage.getItem("fb_token_v1");
+      const headers = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
       const res = await fetch(`${API_BASE}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(payload),
       });
       return res.json();
