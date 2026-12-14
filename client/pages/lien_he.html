@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="../css/global.css">
   <link rel="stylesheet" href="../css/layout.css">
   <link rel="stylesheet" href="../css/pc-components.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="../css/pages/lien_he.css">
   <link rel="stylesheet" href="../css/github-sync.css">
   <link rel="stylesheet" href="../css/popups.css">
@@ -29,9 +30,11 @@
       <section class="branches">
         <div class="branch-list" id="branch-list"></div>
         <div class="branch-map">
-          <img src="../assets/template-20261120T115451Z-1-001 - Copy/template/branch-map.svg" alt="Bản đồ 3 chi nhánh Fiabesco">
-          <div id="pins"></div>
-          <div class="zoom"><button aria-label="Phóng to">+</button><button aria-label="Thu nhỏ">−</button></div>
+          <div id="branch-gmap" class="branch-gmap" role="region" aria-label="Bản đồ 3 chi nhánh Fiabesco Palace"></div>
+          <div class="map-bar">
+            <div class="map-pills" id="map-pills" role="tablist" aria-label="Chọn chi nhánh trên bản đồ"></div>
+            <a class="map-open" id="map-open" href="#" target="_blank" rel="noopener"><i data-icon="directions"></i><span>Mở Google Maps</span></a>
+          </div>
         </div>
       </section>
 
@@ -76,6 +79,7 @@
   <script src="../js/data/mon_an.js"></script>
   <script src="../js/main.js"></script>
   <script src="../js/popups.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="../js/pages/lien_he.js"></script>
 </body>
 </html>
