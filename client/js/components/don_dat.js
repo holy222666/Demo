@@ -179,18 +179,43 @@ window.FB_DON = (function () {
       ${past.length ? `<h3 class="dd-sec">Trước đây</h3><div class="dd-list">${past.map(orderRow).join("")}</div>` : ""}`;
   }
   function orderCard(o) {
-    const S = T().O_STEPS,
-      idx = S.findIndex((s) => s[0] === o.status),
-      canCancel = T().rules.canCancelOrder(o);
+    const S = T().O_STEPS;
+    const rawStatus = String(o.status || "").trim().toLowerCase();
+    const effStatus =
+      o.paid && (rawStatus === "pending_payment" || rawStatus === "awaiting_verification")
+        ? "placed"
+        : rawStatus;
+    const isWaitingPay =
+      effStatus === "pending_payment" || effStatus === "awaiting_verification";
+    const idx = S.findIndex((s) => s[0] === effStatus);
+    const canCancel = T().rules.canCancelOrder({ ...o, status: effStatus });
     const eta = o.eta ? d0(o.eta) : null,
       mins = eta ? Math.max(0, Math.round((eta - Date.now()) / 60e3)) : 0;
     return `<article class="dd-od" data-order="${esc(o.code)}">
       <header class="dd-od__top">
         <div><span class="dd-od__eyebrow">Đơn giao hàng · ${hm(d0(o.at))}, ${dmy(d0(o.at))}</span>
-          <strong class="dd-num dd-od__code">#${esc(o.code)}</strong>${tag(T().O_STATUS[o.status])}</div>
+          <strong class="dd-num dd-od__code">#${esc(o.code)}</strong>${tag(T().O_STATUS[effStatus])}</div>
         ${eta ? `<div class="dd-od__eta"><span>Dự kiến giao lúc</span><b class="dd-num">${hm(eta)}</b><small>còn khoảng ${mins} phút</small></div>` : ""}
       </header>
-      <ol class="dd-steps" aria-label="Tiến trình đơn hàng">${S.map(([k, label, ic], i) => `<li class="${i < idx ? "is-done" : i === idx ? "is-now" : ""}"${i === idx ? ' aria-current="step"' : ""}><span>${I(ic)}</span>${label}</li>`).join("")}</ol>
+      <ol class="dd-steps" aria-label="Tiến trình đơn hàng">${S.map(([k, label, ic], i) => {
+        let cls = "";
+        let txt = label;
+        let isCur = false;
+        if (isWaitingPay) {
+          if (i === 0) {
+            cls = "is-wait";
+            txt = effStatus === "pending_payment" ? "Chờ thanh toán" : "Chờ xác nhận";
+            isCur = true;
+          }
+        } else if (idx >= 0) {
+          if (i < idx) cls = "is-done";
+          else if (i === idx) {
+            cls = "is-now";
+            isCur = true;
+          }
+        }
+        return `<li class="${cls}"${isCur ? ' aria-current="step"' : ""}><span>${I(ic)}</span>${txt}</li>`;
+      }).join("")}</ol>
       <dl class="dd-od__meta">
         <div><dt>${I("location-pin")}Giao đến</dt><dd>${esc(o.address)}</dd></div>
         <div><dt>${I("user")}Người nhận</dt><dd>${esc(o.receiver)} · ${esc(fmtPhone(o.phone))}</dd></div>
@@ -218,9 +243,9 @@ window.FB_DON = (function () {
         }
         <a class="dd-btn dd-btn--navy" href="theo_doi_don_hang.html?ma=${encodeURIComponent(o.code)}">Theo dõi đơn hàng${I("arrow-right")}</a>
       </div>
-      <p class="dd-note">${I('clock')}<span>${o.status === 'pending_payment'
+      <p class="dd-note">${I('clock')}<span>${effStatus === 'pending_payment'
         ? 'Đơn đang chờ thanh toán. Bạn có thể hoàn tất thanh toán hoặc hủy đơn trực tuyến.'
-        : o.status === 'awaiting_verification'
+        : effStatus === 'awaiting_verification'
           ? 'Nhà hàng đang xác nhận thanh toán. Bạn vẫn có thể hủy đơn trước khi đơn được giao cho tài xế.'
           : canCancel
             ? 'Bạn có thể hủy khi nhà hàng còn đang chuẩn bị món, trước khi đơn được giao cho tài xế.'

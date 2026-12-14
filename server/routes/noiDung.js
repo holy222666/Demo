@@ -1,4 +1,6 @@
 const express = require("express");
+const fs = require("fs");
+const path = require("path");
 const { query } = require("../config/db");
 const { optionalAuth } = require("../middlewares/auth");
 const { cvUploadLimiter } = require("../middlewares/rateLimit");
@@ -283,25 +285,32 @@ router.post(
 
       const savedFile = await savePrivatePdf(req.file);
 
-      const ins = await query(
-        `
-        INSERT INTO job_applications (
-          job_id, applicant_name, applicant_phone, applicant_email,
-          cv_file_url, cv_file_name, cv_file_size_bytes, cover_note, status
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'SUBMITTED')
-        RETURNING application_id, status, applied_at
-        `,
-        [
-          jobId,
-          applicantName,
-          applicantPhone,
-          applicantEmail,
-          savedFile.relativePath,
-          savedFile.originalName,
-          savedFile.sizeBytes,
-          coverNote,
-        ],
-      );
+      let ins;
+      try {
+        ins = await query(
+          `
+          INSERT INTO job_applications (
+            job_id, applicant_name, applicant_phone, applicant_email,
+            cv_file_url, cv_file_name, cv_file_size_bytes, cover_note, status
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'SUBMITTED')
+          RETURNING application_id, status, applied_at
+          `,
+          [
+            jobId,
+            applicantName,
+            applicantPhone,
+            applicantEmail,
+            savedFile.relativePath,
+            savedFile.originalName,
+            savedFile.sizeBytes,
+            coverNote,
+          ],
+        );
+      } catch (dbErr) {
+        const orphanPath = path.resolve(__dirname, "..", savedFile.relativePath);
+        fs.promises.unlink(orphanPath).catch(() => {});
+        throw dbErr;
+      }
 
       return res.status(201).json({
         ok: true,

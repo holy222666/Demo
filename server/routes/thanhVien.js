@@ -446,10 +446,11 @@ router.get("/lich-su", async (req, res, next) => {
           COALESCE(
             json_agg(
               json_build_object(
+                'id', COALESCE(oi.dish_id, oi.combo_id),
                 'dishId', oi.dish_id,
                 'comboId', oi.combo_id,
                 'name', oi.item_name,
-                'img', d.main_img_url,
+                'img', COALESCE(d.main_img_url, c.img_url, ''),
                 'opt', oi.option_label,
                 'qty', oi.quantity,
                 'price', oi.unit_price
@@ -460,6 +461,7 @@ router.get("/lich-su", async (req, res, next) => {
         FROM orders o
         LEFT JOIN order_items oi ON o.order_id = oi.order_id
         LEFT JOIN dishes d ON oi.dish_id = d.dish_id
+        LEFT JOIN combos c ON oi.combo_id = c.combo_id
         WHERE o.user_id = $1 OR ($2 <> '' AND o.receiver_phone = $2)
         GROUP BY o.order_id
         ORDER BY o.placed_at DESC
@@ -489,23 +491,31 @@ router.get("/lich-su", async (req, res, next) => {
       phone: row.customer_phone,
     }));
 
-    const orders = ordersRes.rows.map((o) => ({
-      code: o.order_code,
-      status: o.status,
-      at: new Date(o.placed_at).toISOString(),
-      eta: o.eta_at ? new Date(o.eta_at).toISOString() : null,
-      address: o.full_address,
-      receiver: o.receiver_name,
-      phone: o.receiver_phone,
-      payMethod: o.pay_method,
-      paid: Boolean(o.is_paid),
-      subtotal: Number(o.subtotal),
-      shipFee: Number(o.ship_fee),
-      discount: Number(o.discount_amount),
-      total: Number(o.total_amount),
-      refund: Number(o.refund_amount || 0),
-      items: o.items,
-    }));
+    const orders = ordersRes.rows.map((o) => {
+      const isPaid = Boolean(o.is_paid);
+      const rawStatus = String(o.status || "").trim().toLowerCase();
+      const status =
+        isPaid && (rawStatus === "pending_payment" || rawStatus === "awaiting_verification")
+          ? "placed"
+          : rawStatus || "placed";
+      return {
+        code: o.order_code,
+        status,
+        at: new Date(o.placed_at).toISOString(),
+        eta: o.eta_at ? new Date(o.eta_at).toISOString() : null,
+        address: o.full_address,
+        receiver: o.receiver_name,
+        phone: o.receiver_phone,
+        payMethod: o.pay_method,
+        paid: isPaid,
+        subtotal: Number(o.subtotal),
+        shipFee: Number(o.ship_fee),
+        discount: Number(o.discount_amount),
+        total: Number(o.total_amount),
+        refund: Number(o.refund_amount || 0),
+        items: o.items,
+      };
+    });
 
     return res.json({ ok: true, bookings, orders });
   } catch (err) {

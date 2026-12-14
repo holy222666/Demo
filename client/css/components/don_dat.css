@@ -114,6 +114,7 @@
 .dd-steps li:not(:last-child)::after{content:"";position:absolute;top:20px;left:calc(50% + 26px);right:calc(-50% + 26px);height:2px;border-radius:2px;background:var(--line)}
 .dd-steps li.is-done{color:var(--navy)} .dd-steps li.is-done span{background:var(--gold);border-color:var(--gold);color:var(--navy)}
 .dd-steps li.is-done::after{background:var(--gold)}
+.dd-steps li.is-wait{color:var(--dd-gold-d)} .dd-steps li.is-wait span{background:#fff8eb;border:1.5px solid var(--gold);color:var(--dd-gold-d);box-shadow:0 0 0 5px rgba(204,166,97,.18)}
 .dd-steps li.is-now{color:var(--wine)} .dd-steps li.is-now span{background:var(--wine);border-color:var(--wine);color:#fff;box-shadow:0 0 0 5px var(--wine-bg,#fbeaec)}
 .dd-od__meta{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px;margin:12px 22px 4px;padding:14px 16px;border-radius:12px;background:#f7f8fa}
 .dd-od__meta div{display:flex;flex-direction:column;gap:4px;min-width:0}

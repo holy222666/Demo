@@ -34,6 +34,14 @@ function mapReservationRow(row) {
  * Đổi 1 dòng SQL từ bảng orders (+ json_agg order_items) sang đúng định dạng Order mà Frontend cần.
  * Khớp chuẩn 4 field với FE (don_dat.js): receiver, paid, eta, img.
  */
+function normalizeOrderStatus(status, isPaid) {
+  const s = String(status || "").trim().toLowerCase();
+  if (isPaid && (s === "pending_payment" || s === "awaiting_verification")) {
+    return "placed";
+  }
+  return s || "placed";
+}
+
 function mapOrderRow(row) {
   const items = Array.isArray(row.items)
     ? row.items.map((it) => ({
@@ -48,9 +56,10 @@ function mapOrderRow(row) {
       }))
     : [];
 
+  const isPaid = Boolean(row.is_paid);
   const order = {
     code: row.order_code,
-    status: row.status,
+    status: normalizeOrderStatus(row.status, isPaid),
     at: new Date(row.placed_at).toISOString(),
     eta: row.eta_at ? new Date(row.eta_at).toISOString() : null,
     isPickup: Boolean(row.is_pickup),
@@ -59,7 +68,7 @@ function mapOrderRow(row) {
     receiver: row.receiver_name || "",
     phone: row.receiver_phone || "",
     payMethod: row.pay_method || "cod",
-    paid: Boolean(row.is_paid),
+    paid: isPaid,
     subtotal: Number(row.subtotal || 0),
     shipFee: Number(row.ship_fee || 0),
     discount: Number(row.discount_amount || 0),
