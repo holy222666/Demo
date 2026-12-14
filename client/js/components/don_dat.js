@@ -36,8 +36,15 @@ window.FB_DON = (function () {
   const money = n => FB.money(n || 0);
   const tableLabel = b => `${b.tableId} · Tầng ${b.floor}`;
   const MAP_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Fiabesco Palace 68 Lê Lợi Quận 1 TP Hồ Chí Minh');
+  const IMG_BASE = '../assets/template-20261120T115451Z-1-001 - Copy/template/';
+  const imgUrl = (raw, id) => {
+    const s = String(raw || '').trim();
+    if (s) return /^(https?:|data:|\/|\.\.?\/)/.test(s) ? s : IMG_BASE + s;
+    const d = id && window.FB_DATA && (FB_DATA.byId(id) || (FB_DATA.combos || []).find(c => c.id === id));
+    return d ? d.img : '';
+  };
   const tag = (st) => {
-    const [label, tone] = Array.isArray(st) ? st : ['Đang xử lý', 'gray'];
+    const [label, tone] = Array.isArray(st) ? st : ['Đang cập nhật', 'gray'];
     return `<span class="dd-tag dd-tag--${tone}"><i></i>${label}</span>`;
   };
 
@@ -123,7 +130,7 @@ window.FB_DON = (function () {
         <div><dt>${I('wallet')}Thanh toán</dt><dd>${esc(T().PAY[o.payMethod] || o.payMethod)}${o.paid ? ' · Đã thanh toán' : ''}</dd></div>
       </dl>
       <div class="dd-od__body">
-        <ul class="dd-items">${o.items.map(it => `<li>${it.img ? `<img src="${esc(it.img)}" alt="" loading="lazy">` : '<span class="dd-items__ph"></span>'}<div><b>${esc(it.name)}</b><small>× ${it.qty}</small></div><span class="dd-num">${FB.vnd(it.price * it.qty)}</span></li>`).join('')}</ul>
+        <ul class="dd-items">${o.items.map(it => { const src = imgUrl(it.img, it.id); return `<li>${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : '<span class="dd-items__ph"></span>'}<div><b>${esc(it.name)}</b><small>× ${it.qty}</small></div><span class="dd-num">${FB.vnd(it.price * it.qty)}</span></li>`; }).join('')}</ul>
         <dl class="dd-od__sum">
           <div><dt>Tạm tính</dt><dd>${money(o.subtotal)}</dd></div>
           <div><dt>Phí giao hàng</dt><dd>${money(o.shipFee)}</dd></div>
@@ -136,14 +143,21 @@ window.FB_DON = (function () {
           : `<a class="dd-btn dd-btn--ghost" href="${T().HOTLINE_TEL}">${I('phone')}Liên hệ hỗ trợ</a>`}
         <a class="dd-btn dd-btn--navy" href="theo_doi_don_hang.html?ma=${encodeURIComponent(o.code)}">Theo dõi đơn hàng${I('arrow-right')}</a>
       </div>
-      <p class="dd-note">${I('clock')}<span>${o.status === 'pending_payment' ? 'Đơn đang chờ bạn hoàn tất thanh toán (giữ tối đa 15 phút).' : o.status === 'awaiting_verification' ? 'Nhà hàng đang đối soát giao dịch chuyển khoản của bạn.' : canCancel ? 'Bạn có thể hủy khi nhà hàng còn đang chuẩn bị món, trước khi đơn được giao cho tài xế.' : `Đơn đang giao nên không thể hủy. Cần hỗ trợ? Gọi <a href="${T().HOTLINE_TEL}">${T().HOTLINE}</a>.`}</span></p>
+      <p class="dd-note">${I('clock')}<span>${o.status === 'pending_payment'
+        ? 'Đơn đang chờ thanh toán. Bạn có thể hoàn tất thanh toán hoặc hủy đơn trực tuyến.'
+        : o.status === 'awaiting_verification'
+          ? 'Nhà hàng đang xác nhận thanh toán. Bạn vẫn có thể hủy đơn trước khi đơn được giao cho tài xế.'
+          : canCancel
+            ? 'Bạn có thể hủy khi nhà hàng còn đang chuẩn bị món, trước khi đơn được giao cho tài xế.'
+            : `Đơn đang giao nên không thể hủy. Cần hỗ trợ? Gọi <a href="${T().HOTLINE_TEL}">${T().HOTLINE}</a>.`}</span></p>
     </article>`;
   }
   function orderRow(o) {
     const d = d0(o.at), names = o.items.map(i => `${i.name} ×${i.qty}`).join(', ');
     const extra = o.status === 'cancelled' ? (o.refund ? `<span class="dd-green">Hoàn ${money(o.refund)} trong 1–3 ngày làm việc</span>` : '<span>Không phát sinh thanh toán</span>') : '';
+    const thumb = o.items[0] ? imgUrl(o.items[0].img, o.items[0].id) : '';
     return `<article class="dd-row" data-order="${esc(o.code)}">
-      <span class="dd-row__thumb">${o.items[0] && o.items[0].img ? `<img src="${esc(o.items[0].img)}" alt="" loading="lazy">` : ''}</span>
+      <span class="dd-row__thumb">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : ''}</span>
       <div class="dd-row__main"><strong>#${esc(o.code)} · ${money(o.total)}</strong><span>${hm(d)}, ${dmy(d)} · ${esc(names)}</span>${extra}
         <div class="dd-row__links">${o.status === 'delivered' ? `<a href="danh_gia_don_hang.html?ma=${encodeURIComponent(o.code)}">${I('star')}Đánh giá</a>` : ''}<button type="button" data-dd="reorder" data-code="${esc(o.code)}">${I('refresh')}Đặt lại</button></div></div>
       ${tag(T().O_STATUS[o.status])}
@@ -254,10 +268,15 @@ window.FB_DON = (function () {
       const btn = ev.currentTarget; busy(btn, true, 'Đang hủy…');
       let r; try { r = await opt.api.cancelOrder(ctx, o.code); } catch (e) { console.error(e); r = { ok: false }; }
       busy(btn, false); close(el);
-      if (!r.ok) { opt.onChange && opt.onChange(); return errorPopup(r.code === 'TOO_LATE' ? 'Đơn đã được giao cho tài xế' : 'Chưa hủy được đơn', r.code === 'TOO_LATE' ? `Đơn <b>#${esc(o.code)}</b> vừa rời bếp nên không thể hủy trực tuyến. Vui lòng gọi hotline ${T().HOTLINE}.` : fail(r.code, 'hủy đơn')); }
+      if (!r.ok) {
+        opt.onChange && opt.onChange();
+        const isLate = r.code === 'TOO_LATE' || r.code === 'CANNOT_CANCEL_ORDER';
+        return errorPopup(isLate ? 'Đơn đã được giao cho tài xế' : 'Chưa hủy được đơn', isLate ? `Đơn <b>#${esc(o.code)}</b> vừa rời bếp nên không thể hủy trực tuyến. Vui lòng gọi hotline ${T().HOTLINE}.` : (r.message || fail(r.code, 'hủy đơn')));
+      }
       opt.onChange && opt.onChange();
+      const refund = r.refund ?? r.refundAmount ?? 0;
       msg('dd-pp-cancel-order-ok', { icon: 'check', tone: 'green', eyebrow: 'Đã hủy', title: `Đã hủy đơn #${esc(o.code)}`,
-        body: `<p class="dd-pp__text">${r.refund ? `Fiabesco sẽ hoàn <b>${money(r.refund)}</b> về ${esc(T().PAY[o.payMethod] || '')} trong 1–3 ngày làm việc.` : 'Đơn đã được hủy, bạn không bị tính phí.'}</p>`,
+        body: `<p class="dd-pp__text">${refund ? `Fiabesco sẽ hoàn <b>${money(refund)}</b> về ${esc(T().PAY[o.payMethod] || '')} trong 1–3 ngày làm việc.` : 'Đơn đã được hủy, bạn không bị tính phí.'}</p>`,
         actions: `<a class="dd-btn dd-btn--ghost" href="thuc_don.html">Xem thực đơn</a><button type="button" class="dd-btn dd-btn--navy" data-close>Đóng</button>` });
     });
   }
@@ -404,14 +423,30 @@ window.FB_DON = (function () {
     const showErr = t => { err.hidden = !t; err.innerHTML = t || ''; boxes.forEach(b => b.classList.toggle('is-err', !!t)); };
     const sync = () => { submit.disabled = busyOn || val().length !== C.LEN; };
     const tick = () => { if (left > 0) { resend.disabled = true; resend.innerHTML = `Gửi lại sau <b>${pad(Math.floor(left / 60))}:${pad(left % 60)}</b>`; left--; } else { clearInterval(timer); resend.disabled = false; resend.textContent = 'Gửi lại mã'; } };
-    const lock = until => { boxes.forEach(b => { b.disabled = true; }); submit.disabled = true; resend.disabled = true; clearInterval(timer); const m = Math.ceil((until - Date.now()) / 60e3); showErr(`Bạn đã nhập sai quá nhiều lần. Tra cứu tạm khoá ${m} phút để bảo vệ thông tin.`); };
+    const lock = until => { boxes.forEach(b => { b.disabled = true; }); submit.disabled = true; resend.disabled = true; clearInterval(timer); const m = Math.max(1, Math.ceil(((until || Date.now() + C.LOCK_MIN * 60e3) - Date.now()) / 60e3)); showErr(`Bạn đã nhập sai quá nhiều lần. Tra cứu tạm khoá ${m} phút để bảo vệ thông tin.`); };
     async function send() {
       resend.disabled = true; let r;
       try { r = await o.api.sendOtp(o.phone); } catch (e) { r = { ok: false }; }
       if (!r.ok) {
         if (r.code === 'LOCKED') return lock(r.retryAt);
-        if (r.code === 'TOO_MANY') { showErr(`Bạn đã yêu cầu mã quá nhiều lần. Vui lòng thử lại sau ${Math.ceil((r.retryAt - Date.now()) / 60e3)} phút.`); return; }
-        showErr(navigator.onLine === false ? 'Mất kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.' : 'Chưa gửi được mã. Vui lòng thử lại.'); resend.disabled = false; resend.textContent = 'Gửi lại mã'; return;
+        if (r.code === 'COOLDOWN') {
+          const wait = Math.max(1, Number(r.waitSec) || Math.ceil(((r.retryAt || Date.now() + C.RESEND_SEC * 1000) - Date.now()) / 1000));
+          showErr(r.message || `Vui lòng chờ ${wait} giây trước khi gửi lại mã.`);
+          left = wait; clearInterval(timer); tick(); timer = setInterval(tick, 1000);
+          return;
+        }
+        if (r.code === 'RATE_LIMITED' || r.status === 429) {
+          const m = Math.max(1, Math.ceil(((r.retryAt || Date.now() + 10 * 60e3) - Date.now()) / 60e3));
+          showErr(r.message || `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${m} phút.`);
+          resend.disabled = false; resend.textContent = 'Gửi lại mã';
+          return;
+        }
+        if (r.code === 'TOO_MANY') {
+          const m = Math.max(1, Math.ceil(((r.retryAt || Date.now() + 10 * 60e3) - Date.now()) / 60e3));
+          showErr(r.message || `Bạn đã yêu cầu mã quá nhiều lần. Vui lòng thử lại sau ${m} phút.`);
+          return;
+        }
+        showErr(navigator.onLine === false ? 'Mất kết nối mạng. Kiểm tra Wi-Fi hoặc 4G rồi thử lại.' : (r.message || 'Chưa gửi được mã. Vui lòng thử lại.')); resend.disabled = false; resend.textContent = 'Gửi lại mã'; return;
       }
       // GIẢ LẬP: hiện mã để chấm bài. TODO(BE): xoá dòng này — mã chỉ được gửi qua SMS.
       if (r.devCode) FB.toast('Mã OTP (bản demo)', `Mã của bạn là ${r.devCode}`, null, null, 'navy');
@@ -432,9 +467,15 @@ window.FB_DON = (function () {
       busyOn = false; busy(submit, false); sync();
       if (r.ok) { clearInterval(timer); return o.onVerified(T().session.get()); }
       if (r.code === 'LOCKED') return lock(r.retryAt);
+      if (r.code === 'RATE_LIMITED' || r.status === 429) {
+        const m = Math.max(1, Math.ceil(((r.retryAt || Date.now() + 10 * 60e3) - Date.now()) / 60e3));
+        showErr(r.message || `Quá nhiều lần xác minh. Vui lòng thử lại sau ${m} phút.`);
+        return;
+      }
+      if (r.code === 'INVALID_OTP_FORMAT') { showErr(r.message || 'Mã OTP phải gồm đúng 6 chữ số.'); boxes.forEach(x => { x.value = ''; }); sync(); boxes[0].focus(); return; }
       if (r.code === 'EXPIRED') { showErr('Mã đã hết hạn. Bấm “Gửi lại mã” để nhận mã mới.'); clearInterval(timer); left = 0; tick(); return; }
       if (r.code === 'WRONG') { showErr(`Mã chưa đúng. Bạn còn ${r.left} lần thử.`); boxes.forEach(x => { x.value = ''; }); sync(); boxes[0].focus(); return; }
-      showErr('Kết nối máy chủ gián đoạn. Vui lòng thử lại.');
+      showErr(r.message || 'Kết nối máy chủ gián đoạn. Vui lòng thử lại.');
     });
     send();
     return { destroy() { clearInterval(timer); } };
