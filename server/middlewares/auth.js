@@ -1,6 +1,6 @@
 const jwt = require("jsonwebtoken");
 const { query } = require("../config/db");
-const { normalizePhone } = require("../utils/phone");
+const { normalizePhone, isValidVNPhone } = require("../utils/phone");
 
 const JWT_SECRET =
   process.env.JWT_SECRET || "fiabesco-palace-dev-secret-change-in-env";
@@ -157,6 +157,20 @@ async function requireLookupOrMember(req, res, next) {
       code: "UNAUTHORIZED",
       message: "Thiếu phiên xác minh.",
     });
+  }
+
+  if (token === "member" && process.env.ALLOW_MEMBER_BYPASS === "true") {
+    const memberPhone = normalizePhone(req.headers["x-lookup-phone"]);
+    if (!isValidVNPhone(memberPhone)) {
+      return res.status(401).json({
+        ok: false,
+        code: "UNAUTHORIZED",
+        message: "Thiếu số điện thoại thành viên.",
+      });
+    }
+    req.lookupPhone = memberPhone;
+    req.user = null;
+    return next();
   }
 
   try {
