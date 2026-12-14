@@ -28,7 +28,7 @@ window.FB_TRA_CUU = (function () {
   };
   const O_STATUS = {
     pending_payment: ["Chờ thanh toán", "gold"],
-    awaiting_verification: ["Chờ xác nhận tiền", "gold"],
+    awaiting_verification: ["Chờ xác nhận thanh toán", "navy"],
     placed: ["Đã xác nhận", "gold"],
     cooking: ["Bếp đang chuẩn bị", "gold"],
     shipping: ["Đang giao hàng", "wine"],
@@ -71,13 +71,7 @@ window.FB_TRA_CUU = (function () {
         "cooking",
       ].includes(o.status),
     isActiveOrder: (o) =>
-      [
-        "pending_payment",
-        "awaiting_verification",
-        "placed",
-        "cooking",
-        "shipping",
-      ].includes(o.status),
+      ["pending_payment", "awaiting_verification", "placed", "cooking", "shipping"].includes(o.status),
   };
 
   /* ================= TIỆN ÍCH ================= */

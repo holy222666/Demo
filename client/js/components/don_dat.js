@@ -53,19 +53,12 @@ window.FB_DON = (function () {
   const isoDay = (d) =>
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const addMin = (d, m) => new Date(d.getTime() + m * 60e3);
-  const startOfDay = (d) => {
-    const x = new Date(d);
-    x.setHours(0, 0, 0, 0);
-    return x;
-  };
-  const dayDiff = (d) =>
-    Math.round((startOfDay(d) - startOfDay(new Date())) / 864e5);
-  const money = (n) => FB.money(n || 0);
-  const tableLabel = (b) => `${b.tableId} · Tầng ${b.floor}`;
-  const MAP_URL =
-    "https://www.google.com/maps/search/?api=1&query=" +
-    encodeURIComponent("Fiabesco Palace 68 Lê Lợi Quận 1 TP Hồ Chí Minh");
-  const IMG_BASE = "../assets/template-20261120T115451Z-1-001 - Copy/template/";
+  const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  const dayDiff = d => Math.round((startOfDay(d) - startOfDay(new Date())) / 864e5);
+  const money = n => FB.money(n || 0);
+  const tableLabel = b => `${b.tableId} · Tầng ${b.floor}`;
+  const MAP_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Fiabesco Palace 68 Lê Lợi Quận 1 TP Hồ Chí Minh');
+  const IMG_BASE = '../assets/template-20261120T115451Z-1-001 - Copy/template/';
   const imgUrl = (raw, id) => {
     const s = String(raw || "").trim();
     if (s) return /^(https?:|data:|\/|\.\.?\/)/.test(s) ? s : IMG_BASE + s;
@@ -76,7 +69,7 @@ window.FB_DON = (function () {
     return d ? d.img : "";
   };
   const tag = (st) => {
-    const [label, tone] = st || ["Đang cập nhật", "gray"];
+    const [label, tone] = Array.isArray(st) ? st : ['Đang cập nhật', 'gray'];
     return `<span class="dd-tag dd-tag--${tone}"><i></i>${label}</span>`;
   };
 
@@ -225,15 +218,13 @@ window.FB_DON = (function () {
         }
         <a class="dd-btn dd-btn--navy" href="theo_doi_don_hang.html?ma=${encodeURIComponent(o.code)}">Theo dõi đơn hàng${I("arrow-right")}</a>
       </div>
-      <p class="dd-note">${I("clock")}<span>${
-        o.status === "pending_payment"
-          ? "Đơn đang chờ thanh toán. Bạn có thể hoàn tất thanh toán hoặc hủy đơn trực tuyến."
-          : o.status === "awaiting_verification"
-            ? "Nhà hàng đang xác nhận thanh toán. Bạn vẫn có thể hủy đơn trước khi đơn được giao cho tài xế."
-            : canCancel
-              ? "Bạn có thể hủy khi nhà hàng còn đang chuẩn bị món, trước khi đơn được giao cho tài xế."
-              : `Đơn đang giao nên không thể hủy. Cần hỗ trợ? Gọi <a href="${T().HOTLINE_TEL}">${T().HOTLINE}</a>.`
-      }</span></p>
+      <p class="dd-note">${I('clock')}<span>${o.status === 'pending_payment'
+        ? 'Đơn đang chờ thanh toán. Bạn có thể hoàn tất thanh toán hoặc hủy đơn trực tuyến.'
+        : o.status === 'awaiting_verification'
+          ? 'Nhà hàng đang xác nhận thanh toán. Bạn vẫn có thể hủy đơn trước khi đơn được giao cho tài xế.'
+          : canCancel
+            ? 'Bạn có thể hủy khi nhà hàng còn đang chuẩn bị món, trước khi đơn được giao cho tài xế.'
+            : `Đơn đang giao nên không thể hủy. Cần hỗ trợ? Gọi <a href="${T().HOTLINE_TEL}">${T().HOTLINE}</a>.`}</span></p>
     </article>`;
   }
   function orderRow(o) {
