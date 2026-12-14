@@ -28,7 +28,7 @@ window.FB_TRA_CUU = (function () {
   };
   const O_STATUS = {
     pending_payment: ["Chờ thanh toán", "gold"],
-    awaiting_verification: ["Chờ xác nhận thanh toán", "navy"],
+    awaiting_verification: ["Chờ xác nhận tiền", "gold"],
     placed: ["Đã xác nhận", "gold"],
     cooking: ["Bếp đang chuẩn bị", "gold"],
     shipping: ["Đang giao hàng", "wine"],
@@ -64,9 +64,20 @@ window.FB_TRA_CUU = (function () {
       (b.rescheduled || 0) < MAX_RESCHEDULE,
     isLocked: (b) => b.status === "confirmed" && hoursUntil(b) < CUTOFF_H,
     canCancelOrder: (o) =>
-      ["pending_payment", "awaiting_verification", "placed", "cooking"].includes(o.status),
+      [
+        "pending_payment",
+        "awaiting_verification",
+        "placed",
+        "cooking",
+      ].includes(o.status),
     isActiveOrder: (o) =>
-      ["pending_payment", "awaiting_verification", "placed", "cooking", "shipping"].includes(o.status),
+      [
+        "pending_payment",
+        "awaiting_verification",
+        "placed",
+        "cooking",
+        "shipping",
+      ].includes(o.status),
   };
 
   /* ================= TIỆN ÍCH ================= */
@@ -175,7 +186,11 @@ window.FB_TRA_CUU = (function () {
           },
         );
         const data = await res.json().catch(() => ({ ok: false }));
-        if (data.ok && data.refund === undefined && data.refundAmount !== undefined) {
+        if (
+          data.ok &&
+          data.refund === undefined &&
+          data.refundAmount !== undefined
+        ) {
           data.refund = data.refundAmount;
         }
         return { status: res.status, ...data };

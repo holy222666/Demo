@@ -55,7 +55,16 @@ document.addEventListener('fb:ready', () => {
       e.preventDefault(); if (!stars) { $('#review-err').hidden = false; return; }
       const tags = $$('#tags [aria-pressed="true"]').map(c => c.textContent);
       const comment = e.target.text.value.trim();
-      try { await FB.api.reviewOrder(CODE, { rating: stars, tags, comment }); } catch (_) {}
+      try {
+        const res = await FB.api.reviewOrder(CODE, { rating: stars, tags, comment });
+        if (!res || !res.ok) {
+          FB.toast('Không thể gửi đánh giá', (res && res.message) || 'Vui lòng thử lại sau.', '', '');
+          return;
+        }
+      } catch (_) {
+        FB.toast('Không kết nối được máy chủ', 'Vui lòng kiểm tra server Back-end.', '', '');
+        return;
+      }
       try { localStorage.setItem('fb_review_' + CODE, JSON.stringify({ stars, tags, text: comment, at: Date.now() })); } catch (er) {}
       FB.openThanks();
     });

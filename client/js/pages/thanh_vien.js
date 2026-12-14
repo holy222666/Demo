@@ -729,7 +729,7 @@ document.addEventListener('fb:ready', () => {
             () => startOtp('update', target, { patch, devCode: res.devCode }));
           return;
         }
-        saveEdit(patch);
+        saveEdit({ ...patch, ...(res.user || {}) });
         return;
       } catch (_) {
         return void FB.toast('Không kết nối được máy chủ', 'Vui lòng thử lại.', '', '');

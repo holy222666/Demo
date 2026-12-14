@@ -15,7 +15,10 @@ const router = express.Router();
 
 const PICKUP_DEFAULT_BRANCH = "phu-my-hung";
 const VALID_PAY_METHODS = ["cod", "momo", "zalopay", "vietqr", "card"];
+const PAYMENT_TIMEOUT_MINUTES = 15;
 const ORDER_TRANSITIONS = {
+  pending_payment: ["awaiting_verification", "placed", "cancelled"],
+  awaiting_verification: ["placed", "cancelled"],
   placed: ["cooking", "cancelled"],
   cooking: ["shipping", "cancelled"],
   shipping: ["delivered"],
@@ -23,10 +26,72 @@ const ORDER_TRANSITIONS = {
   cancelled: [],
 };
 
+/**
+ * Tự động hủy các đơn pending_payment quá 15 phút, đánh dấu order_payments = 'expired',
+ * khôi phục user_vouchers / coupons nếu có dùng.
+ */
+async function cleanupExpiredOrders(dbClient) {
+  const expiredRes = await dbClient.query(
+    `
+    SELECT order_id, coupon_code
+    FROM orders
+    WHERE status = 'pending_payment'
+      AND payment_expires_at IS NOT NULL
+      AND payment_expires_at < NOW()
+    FOR UPDATE SKIP LOCKED
+    `,
+  );
+
+  for (const row of expiredRes.rows) {
+    await dbClient.query(
+      `
+      UPDATE orders
+      SET status = 'cancelled',
+          cancelled_at = NOW(),
+          payment_expires_at = NULL
+      WHERE order_id = $1
+      `,
+      [row.order_id],
+    );
+
+    await dbClient.query(
+      `
+      UPDATE order_payments
+      SET status = 'expired', updated_at = NOW()
+      WHERE order_id = $1 AND status = 'pending'
+      `,
+      [row.order_id],
+    );
+
+    if (row.coupon_code) {
+      await dbClient.query(
+        "UPDATE user_vouchers SET is_used = FALSE, used_at = NULL WHERE voucher_code = $1",
+        [row.coupon_code],
+      );
+      await dbClient.query(
+        "UPDATE coupons SET used_count = GREATEST(0, used_count - 1) WHERE code = $1",
+        [row.coupon_code],
+      );
+    }
+  }
+}
+
 async function fetchOrderDetail(dbClient, orderCode) {
   const res = await dbClient.query(
     `
     SELECT o.*,
+      (
+        SELECT json_build_object(
+          'paymentId', op.payment_id,
+          'transferCode', op.transfer_code,
+          'status', op.status,
+          'expiresAt', op.expires_at
+        )
+        FROM order_payments op
+        WHERE op.order_id = o.order_id
+        ORDER BY op.payment_id DESC
+        LIMIT 1
+      ) AS latest_payment,
       COALESCE(
         json_agg(
           json_build_object(
@@ -73,6 +138,11 @@ async function fetchOrderDetail(dbClient, orderCode) {
     total: Number(o.total_amount),
     refund: Number(o.refund_amount || 0),
     status: o.status,
+    paymentExpiresAt: o.payment_expires_at
+      ? new Date(o.payment_expires_at).toISOString()
+      : null,
+    transferCode: o.latest_payment?.transferCode || `FIAB ${o.order_code}`,
+    payment: o.latest_payment || null,
     at: new Date(o.placed_at).toISOString(),
     eta: o.eta_at ? new Date(o.eta_at).toISOString() : null,
     deliveredAt: o.delivered_at ? new Date(o.delivered_at).toISOString() : null,
@@ -83,6 +153,9 @@ async function fetchOrderDetail(dbClient, orderCode) {
 
 /**
  * POST /api/don-hang
+ * - Nếu payMethod === 'cod': status = 'placed', xóa cart_items ngay.
+ * - Nếu thanh toán online: status = 'pending_payment', payment_expires_at = NOW() + 15m,
+ *   sinh bản ghi order_payments (pending), chưa xóa cart_items.
  */
 router.post("/", optionalAuth, async (req, res, next) => {
   try {
@@ -119,6 +192,8 @@ router.post("/", optionalAuth, async (req, res, next) => {
     }
 
     const orderResult = await withTransaction(async (client) => {
+      await cleanupExpiredOrders(client);
+
       if (idempotencyKey) {
         const dupRes = await client.query(
           "SELECT order_code FROM orders WHERE idempotency_key = $1",
@@ -225,6 +300,7 @@ router.post("/", optionalAuth, async (req, res, next) => {
         isPickup,
         couponCode: body.couponCode || body.coupon || null,
         voucherCode: body.voucherCode || null,
+        payMethod,
         user: userObj,
       });
 
@@ -247,7 +323,8 @@ router.post("/", optionalAuth, async (req, res, next) => {
       }
 
       const orderCode = generateOrderCode();
-      const isPaid = false; // Chờ nhà hàng xác nhận chuyển khoản (hoặc thu tiền COD khi giao)
+      const isCod = payMethod === "cod";
+      const initialStatus = isCod ? "placed" : "pending_payment";
       const deliveryWhen =
         body.deliveryWhen === "later" || body.deliveryScheduleType === "later"
           ? "later"
@@ -265,16 +342,19 @@ router.post("/", optionalAuth, async (req, res, next) => {
           street_address, apt_note, province_id, ward_id, delivery_area_id, full_address,
           delivery_when, scheduled_time_slot, pay_method, is_paid,
           coupon_code, subtotal, ship_fee, discount_amount, total_amount,
-          order_note, status, eta_at, idempotency_key
+          order_note, status, payment_expires_at, eta_at, idempotency_key
         ) VALUES (
           $1, $2, $3, $4, $5,
           $6, $7,
           $8, $9, $10, $11, $12, $13,
-          $14, $15, $16, $17,
-          $18, $19, $20, $21, $22,
-          $23, 'placed', NOW() + INTERVAL '30 minutes', $24
+          $14, $15, $16, FALSE,
+          $17, $18, $19, $20, $21,
+          $22, $23,
+          ${isCod ? "NULL" : `NOW() + INTERVAL '${PAYMENT_TIMEOUT_MINUTES} minutes'`},
+          NOW() + INTERVAL '30 minutes',
+          $24
         )
-        RETURNING order_id, order_code
+        RETURNING order_id, order_code, payment_expires_at
         `,
         [
           orderCode,
@@ -293,18 +373,19 @@ router.post("/", optionalAuth, async (req, res, next) => {
           deliveryWhen,
           scheduledSlot,
           payMethod,
-          isPaid,
           pricing.appliedCoupon || pricing.appliedVoucher || null,
           pricing.subtotal,
           pricing.shipFee,
           pricing.discountAmount,
           pricing.totalAmount,
           String(body.note || body.orderNote || "").trim().slice(0, 500) || null,
+          initialStatus,
           idempotencyKey,
         ],
       );
 
       const newOrderId = insOrder.rows[0].order_id;
+      const paymentExpiresAt = insOrder.rows[0].payment_expires_at;
 
       if (pricing.appliedVoucher) {
         await client.query(
@@ -332,7 +413,18 @@ router.post("/", optionalAuth, async (req, res, next) => {
         );
       }
 
-      if (req.user) {
+      if (!isCod) {
+        const transferCode = `FIAB ${orderCode}`;
+        await client.query(
+          `
+          INSERT INTO order_payments (
+            order_id, transfer_code, pay_method, amount, status, expires_at
+          ) VALUES ($1, $2, $3, $4, 'pending', $5)
+          `,
+          [newOrderId, transferCode, payMethod, pricing.totalAmount, paymentExpiresAt],
+        );
+      } else if (req.user) {
+        // Chỉ xóa cart_items ngay nếu chọn COD (đơn online xóa khi báo đã chuyển khoản)
         await client.query(
           "DELETE FROM cart_items WHERE user_id = $1 AND is_selected = TRUE",
           [req.user.user_id],
@@ -349,6 +441,218 @@ router.post("/", optionalAuth, async (req, res, next) => {
       ok: true,
       order: orderResult.order,
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/don-hang/:code/bao-da-chuyen
+ * Khách bấm "Tôi đã chuyển khoản" -> pending_payment -> awaiting_verification,
+ * xóa payment_expires_at để tránh tự hủy trong lúc chờ nhà hàng đối soát, và xóa cart_items.
+ */
+router.post("/:code/bao-da-chuyen", optionalAuth, async (req, res, next) => {
+  try {
+    const orderCode = String(req.params.code || "").trim();
+
+    const outcome = await withTransaction(async (client) => {
+      await cleanupExpiredOrders(client);
+
+      const curRes = await client.query(
+        "SELECT order_id, user_id, status FROM orders WHERE order_code = $1 FOR UPDATE",
+        [orderCode],
+      );
+      if (curRes.rowCount === 0) {
+        return { http: 404, body: { ok: false, code: "ORDER_NOT_FOUND", message: "Không tìm thấy đơn hàng." } };
+      }
+
+      const o = curRes.rows[0];
+      if (o.status === "cancelled") {
+        return {
+          http: 400,
+          body: {
+            ok: false,
+            code: "ORDER_EXPIRED",
+            message: "Đơn hàng đã hết hạn thanh toán 15 phút hoặc đã bị hủy. Vui lòng đặt lại.",
+          },
+        };
+      }
+
+      if (o.status === "pending_payment") {
+        await client.query(
+          `
+          UPDATE orders
+          SET status = 'awaiting_verification',
+              payment_expires_at = NULL
+          WHERE order_id = $1
+          `,
+          [o.order_id],
+        );
+
+        await client.query(
+          `
+          UPDATE order_payments
+          SET reported_at = NOW(), updated_at = NOW()
+          WHERE order_id = $1 AND status = 'pending'
+          `,
+          [o.order_id],
+        );
+
+        const ownerId = req.user?.user_id || o.user_id;
+        if (ownerId) {
+          await client.query(
+            "DELETE FROM cart_items WHERE user_id = $1 AND is_selected = TRUE",
+            [ownerId],
+          );
+        }
+      }
+
+      return {
+        http: 200,
+        body: { ok: true, order: await fetchOrderDetail(client, orderCode) },
+      };
+    });
+
+    return res.status(outcome.http).json(outcome.body);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * PATCH /api/don-hang/:code/phuong-thuc
+ * Đổi phương thức thanh toán khi đơn chưa thanh toán (pending_payment | awaiting_verification).
+ */
+router.patch("/:code/phuong-thuc", optionalAuth, async (req, res, next) => {
+  try {
+    const orderCode = String(req.params.code || "").trim();
+    const newPayMethod = String(req.body?.payMethod || req.body?.pay || "").toLowerCase();
+
+    if (!VALID_PAY_METHODS.includes(newPayMethod)) {
+      return res.status(400).json({ ok: false, message: "Phương thức thanh toán không hợp lệ." });
+    }
+
+    const outcome = await withTransaction(async (client) => {
+      await cleanupExpiredOrders(client);
+
+      const curRes = await client.query(
+        "SELECT * FROM orders WHERE order_code = $1 FOR UPDATE",
+        [orderCode],
+      );
+      if (curRes.rowCount === 0) {
+        return { http: 404, body: { ok: false, code: "ORDER_NOT_FOUND", message: "Không tìm thấy đơn hàng." } };
+      }
+
+      const o = curRes.rows[0];
+      if (!["pending_payment", "awaiting_verification"].includes(o.status) || o.is_paid) {
+        return {
+          http: 400,
+          body: {
+            ok: false,
+            code: "CANNOT_CHANGE_PAY_METHOD",
+            message: "Chỉ có thể đổi phương thức khi đơn đang chờ thanh toán.",
+          },
+        };
+      }
+
+      // Đánh dấu giao dịch cũ là cancelled
+      await client.query(
+        `
+        UPDATE order_payments
+        SET status = 'cancelled', updated_at = NOW()
+        WHERE order_id = $1 AND status = 'pending'
+        `,
+        [o.order_id],
+      );
+
+      // Lấy các món của đơn để tính lại giá theo phương thức mới
+      const itemsRes = await client.query(
+        "SELECT dish_id, combo_id, quantity, option_label FROM order_items WHERE order_id = $1",
+        [o.order_id],
+      );
+
+      let userObj = req.user;
+      if (!userObj && o.user_id) {
+        const uRes = await client.query(
+          "SELECT user_id, tier_id FROM users WHERE user_id = $1",
+          [o.user_id],
+        );
+        if (uRes.rowCount > 0) userObj = uRes.rows[0];
+      }
+
+      const pricing = await calculateOrderPricing(client, {
+        items: itemsRes.rows.map((it) => ({
+          dishId: it.dish_id,
+          comboId: it.combo_id,
+          combo: Boolean(it.combo_id),
+          quantity: it.quantity,
+          optionLabel: it.option_label,
+        })),
+        isPickup: Boolean(o.is_pickup),
+        couponCode: o.coupon_code || null,
+        payMethod: newPayMethod,
+        user: userObj,
+      });
+
+      const isCod = newPayMethod === "cod";
+      const nextStatus = isCod ? "placed" : "pending_payment";
+
+      const updRes = await client.query(
+        `
+        UPDATE orders
+        SET pay_method = $1,
+            status = $2,
+            subtotal = $3,
+            ship_fee = $4,
+            discount_amount = $5,
+            total_amount = $6,
+            payment_expires_at = ${isCod ? "NULL" : `NOW() + INTERVAL '${PAYMENT_TIMEOUT_MINUTES} minutes'`}
+        WHERE order_id = $7
+        RETURNING payment_expires_at
+        `,
+        [
+          newPayMethod,
+          nextStatus,
+          pricing.subtotal,
+          pricing.shipFee,
+          pricing.discountAmount,
+          pricing.totalAmount,
+          o.order_id,
+        ],
+      );
+
+      if (!isCod) {
+        await client.query(
+          `
+          INSERT INTO order_payments (
+            order_id, transfer_code, pay_method, amount, status, expires_at
+          ) VALUES ($1, $2, $3, $4, 'pending', $5)
+          `,
+          [
+            o.order_id,
+            `FIAB ${orderCode}`,
+            newPayMethod,
+            pricing.totalAmount,
+            updRes.rows[0].payment_expires_at,
+          ],
+        );
+      } else {
+        const ownerId = req.user?.user_id || o.user_id;
+        if (ownerId) {
+          await client.query(
+            "DELETE FROM cart_items WHERE user_id = $1 AND is_selected = TRUE",
+            [ownerId],
+          );
+        }
+      }
+
+      return {
+        http: 200,
+        body: { ok: true, order: await fetchOrderDetail(client, orderCode) },
+      };
+    });
+
+    return res.status(outcome.http).json(outcome.body);
   } catch (err) {
     return next(err);
   }
@@ -381,7 +685,10 @@ router.get("/danh-gia/noi-bat", async (_req, res, next) => {
 router.get("/:code", optionalAuth, async (req, res, next) => {
   try {
     const orderCode = String(req.params.code || "").trim();
-    const order = await fetchOrderDetail({ query }, orderCode);
+    const order = await withTransaction(async (client) => {
+      await cleanupExpiredOrders(client);
+      return fetchOrderDetail(client, orderCode);
+    });
     if (!order) {
       return res.status(404).json({ ok: false, code: "ORDER_NOT_FOUND" });
     }
@@ -400,6 +707,8 @@ router.post("/:code/huy", requireLookupOrMember, async (req, res, next) => {
     const phone = req.lookupPhone;
 
     const result = await withTransaction(async (client) => {
+      await cleanupExpiredOrders(client);
+
       const curRes = await client.query(
         `
         SELECT order_id, order_code, user_id, receiver_phone, status,
@@ -442,10 +751,20 @@ router.post("/:code/huy", requireLookupOrMember, async (req, res, next) => {
         UPDATE orders
         SET status = 'cancelled',
             refund_amount = $1,
+            payment_expires_at = NULL,
             cancelled_at = NOW()
         WHERE order_id = $2
         `,
         [refundAmount, o.order_id],
+      );
+
+      await client.query(
+        `
+        UPDATE order_payments
+        SET status = 'cancelled', updated_at = NOW()
+        WHERE order_id = $1 AND status = 'pending'
+        `,
+        [o.order_id],
       );
 
       if (o.coupon_code) {
@@ -505,12 +824,25 @@ router.patch("/:code/trang-thai", requireAuth, requireAdmin, async (req, res, ne
       const extraSet =
         nextStatus === "delivered"
           ? ", delivered_at = NOW(), is_paid = TRUE"
-          : "";
+          : nextStatus === "placed" && o.pay_method !== "cod"
+            ? ", is_paid = TRUE, payment_expires_at = NULL"
+            : "";
 
       await client.query(
         `UPDATE orders SET status = $1 ${extraSet} WHERE order_id = $2`,
         [nextStatus, o.order_id],
       );
+
+      if (nextStatus === "placed" && o.pay_method !== "cod") {
+        await client.query(
+          `
+          UPDATE order_payments
+          SET status = 'success', verified_at = NOW(), updated_at = NOW()
+          WHERE order_id = $1 AND status = 'pending'
+          `,
+          [o.order_id],
+        );
+      }
 
       let loyalty = null;
       if (nextStatus === "delivered" && o.user_id) {
@@ -536,6 +868,54 @@ router.patch("/:code/trang-thai", requireAuth, requireAdmin, async (req, res, ne
     });
 
     return res.status(result.http).json(result.body);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/don-hang/:code/xac-nhan-thanh-toan (Admin đối soát thủ công)
+ */
+router.post("/:code/xac-nhan-thanh-toan", requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const orderCode = String(req.params.code || "").trim();
+    const outcome = await withTransaction(async (client) => {
+      const curRes = await client.query(
+        "SELECT order_id, status FROM orders WHERE order_code = $1 FOR UPDATE",
+        [orderCode],
+      );
+      if (curRes.rowCount === 0) {
+        return { http: 404, body: { ok: false, code: "ORDER_NOT_FOUND" } };
+      }
+      const o = curRes.rows[0];
+      if (o.status === "cancelled") {
+        return { http: 400, body: { ok: false, code: "ORDER_CANCELLED" } };
+      }
+
+      await client.query(
+        `
+        UPDATE orders
+        SET is_paid = TRUE,
+            payment_expires_at = NULL,
+            status = CASE WHEN status IN ('pending_payment', 'awaiting_verification') THEN 'placed' ELSE status END
+        WHERE order_id = $1
+        `,
+        [o.order_id],
+      );
+
+      await client.query(
+        `
+        UPDATE order_payments
+        SET status = 'success', verified_at = NOW(), updated_at = NOW()
+        WHERE order_id = $1 AND status = 'pending'
+        `,
+        [o.order_id],
+      );
+
+      return { http: 200, body: { ok: true, order: await fetchOrderDetail(client, orderCode) } };
+    });
+
+    return res.status(outcome.http).json(outcome.body);
   } catch (err) {
     return next(err);
   }
@@ -568,14 +948,14 @@ router.post("/:code/danh-gia", optionalAuth, async (req, res, next) => {
       [orderCode],
     );
     if (ordRes.rowCount === 0) {
-      return res.status(404).json({ ok: false, code: "ORDER_NOT_FOUND" });
+      return res.status(404).json({ ok: false, code: "ORDER_NOT_FOUND", message: "Không tìm thấy đơn hàng." });
     }
     const order = ordRes.rows[0];
-    if (order.status !== "delivered") {
+    if (["cancelled", "pending_payment"].includes(order.status)) {
       return res.status(400).json({
         ok: false,
-        code: "ORDER_NOT_DELIVERED",
-        message: "Chỉ có thể đánh giá sau khi đơn hàng đã giao thành công.",
+        code: "ORDER_NOT_ELIGIBLE",
+        message: "Đơn hàng chưa hoàn tất thanh toán hoặc đã bị hủy, không thể đánh giá.",
       });
     }
 
@@ -609,42 +989,6 @@ router.post("/:code/danh-gia", optionalAuth, async (req, res, next) => {
         message: "Đơn hàng này đã được đánh giá trước đó.",
       });
     }
-    return next(err);
-  }
-});
-
-/**
- * POST /api/don-hang/:code/xac-nhan-thanh-toan
- * Nhà hàng (hoặc Sandbox) xác nhận đã nhận tiền chuyển khoản cho đơn hàng.
- */
-router.post("/:code/xac-nhan-thanh-toan", optionalAuth, async (req, res, next) => {
-  try {
-    const orderCode = String(req.params.code || "").trim();
-    const upd = await query(
-      `
-      UPDATE orders
-      SET is_paid = TRUE
-      WHERE order_code = $1 AND status <> 'cancelled'
-      RETURNING order_code, is_paid, status
-      `,
-      [orderCode],
-    );
-
-    if (upd.rowCount === 0) {
-      return res.status(404).json({
-        ok: false,
-        code: "ORDER_NOT_FOUND",
-        message: "Không tìm thấy đơn hàng hoặc đơn đã bị hủy.",
-      });
-    }
-
-    return res.json({
-      ok: true,
-      code: upd.rows[0].order_code,
-      paid: Boolean(upd.rows[0].is_paid),
-      status: upd.rows[0].status,
-    });
-  } catch (err) {
     return next(err);
   }
 });
