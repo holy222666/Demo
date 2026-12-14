@@ -22,11 +22,11 @@
 .side-card{background:#fff;border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:4px;box-shadow:var(--sh-card)}
 .side-card--filter{padding:24px;gap:16px}
 .cats li button{width:100%;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;font:500 15px/1.4 var(--f-sans);text-align:left;transition:background .2s}
-.cats li button:hover{background:var(--cream)}
+.cats li:not(.is-active) button:hover{background:var(--cream)}
 .cats img{width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none}
 .cats span{flex:1}
 .cats em{font-style:normal;padding:2px 8px;border-radius:999px;background:var(--cream);font:600 12px/1.4 var(--f-sans);color:var(--gray)}
-.cats .is-active button{background:var(--wine);color:#fff}
+.cats li.is-active button,.cats li.is-active button:hover{background:var(--wine);color:#fff}
 .cats .is-active em{background:#fff;color:var(--wine)}
 .menu-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:28px}
 #combo-block{display:flex;flex-direction:column;gap:28px}
