@@ -28,18 +28,20 @@ app.use(helmet());
 app.use(cors()); // Cho phép Frontend (từ cổng Live Server / Netlify) gọi sang
 app.use(express.json()); // Tự động đọc dữ liệu JSON từ req.body của các request POST/PATCH
 
-// Route kiểm tra server còn sống hay không
+
 const path = require('path');
 
+const clientPath = path.join(__dirname, 'client'); 
 
-app.use(express.static(path.join(__dirname, 'client')));
+app.use(express.static(clientPath));
 
 app.get('/api/health', (req, res) => {
   res.json({ status: "OK", message: "Backend Fiahesco Palace dang hoạt động!" });
 });
 
+
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'client', 'index.html'));
+  res.sendFile(path.join(clientPath, 'pages', 'trang_chu.html'));
 });
 
 // Gắn toàn bộ nhánh Đặt bàn vào tiền tố /api/dat-ban
