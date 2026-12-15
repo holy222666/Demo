@@ -115,6 +115,13 @@ document.addEventListener('fb:ready', () => {
 
   function setPickup(on) {
     pickup = on;
+    // Gỡ mã chỉ áp dụng cho giao hàng (vd: FREESHIP) khi chuyển sang tự đến lấy
+    if (on && data.coupon) {
+      const cObj = FB_DATA.coupons[data.coupon];
+      if ((cObj && cObj.type === 'ship') || data.coupon === 'FREESHIP') {
+        data.coupon = null;
+      }
+    }
     $('#addr-block').hidden = on; $('#pickup-note').hidden = !on;
     if (on) clearAddrErrors();
     totals(); renderShipTo();
@@ -477,7 +484,8 @@ document.addEventListener('fb:ready', () => {
             apt: order.apt,
           } : null,
           orderNote: data.note || '',
-          couponCode: data.coupon || null,
+          couponCode: data.coupon && !/^FB-/i.test(data.coupon) ? data.coupon : null,
+          voucherCode: data.coupon && /^FB-/i.test(data.coupon) ? data.coupon : null,
           payMethod,
           idempotencyKey: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         });

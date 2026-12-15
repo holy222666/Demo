@@ -3,7 +3,14 @@
    Dữ liệu + lớp gọi máy chủ (Backend API) cho TRA CỨU ĐẶT BÀN / ĐƠN GIAO.
    ===================================================================== */
 window.FB_TRA_CUU = (function () {
-  const API_ORIGIN = "http://localhost:8000";
+  const API_ORIGIN =
+    (window.FB && FB.api && typeof FB.api.origin === "string" && FB.api.origin) ||
+    (location.protocol === "file:" ||
+    ((location.hostname === "localhost" || location.hostname === "127.0.0.1") &&
+      location.port &&
+      location.port !== "8000")
+      ? "http://localhost:8000"
+      : "");
 
   const HOTLINE = "0123 456 789";
   const HOTLINE_TEL = "tel:0123456789";

@@ -95,22 +95,44 @@ document.addEventListener('fb:ready', () => {
   $$('#mode button').forEach(b => b.addEventListener('click', () => { $$('#mode button').forEach(x => x.classList.toggle('is-active', x === b)); mode = b.dataset.mode; render(); }));
   $('#note').addEventListener('input', render);
 
-  // Mã ưu đãi (E09)
+  // Mã ưu đãi (E09) — kiểm tra thật qua /api/khuyen-mai/kiem-tra (fallback cục bộ nếu mất mạng)
+  let serverCoupon = null;
   function showCoupon(activeCode = calc().activeCoupon) {
     $('#coupon-ok').hidden = !activeCode; $('#coupon-err').hidden = true; $('#coupon').classList.remove('is-error');
-    if (activeCode && FB_DATA.coupons[activeCode]) $('#coupon-label').textContent = FB_DATA.coupons[activeCode].label;
+    if (activeCode) {
+      const lbl = (serverCoupon && serverCoupon.code === activeCode && serverCoupon.label) ||
+        (FB_DATA.coupons[activeCode] && FB_DATA.coupons[activeCode].label) || activeCode;
+      $('#coupon-label').textContent = lbl;
+    }
   }
-  $('#coupon').addEventListener('submit', e => {
+  $('#coupon').addEventListener('submit', async e => {
     e.preventDefault(); const code = e.target.code.value.trim().toUpperCase(); if (!code) return;
     const r = calc();
+    try {
+      if (FB.api && typeof FB.api.checkCoupon === 'function') {
+        const res = await FB.api.checkCoupon({ code, subtotal: r.sub, mode });
+        if (res && res.ok) {
+          serverCoupon = { code, label: res.label || code, type: res.type, value: res.value, minOrder: 0, channel: mode };
+          FB_DATA.coupons[code] = FB_DATA.coupons[code] || serverCoupon;
+          coupon = code; e.target.code.value = ''; render(); return;
+        }
+        if (res && res.ok === false) {
+          coupon = null; serverCoupon = null;
+          render();
+          $('#coupon-ok').hidden = true; $('#coupon').classList.add('is-error'); $('#coupon-err').hidden = false;
+          $('#coupon-msg').innerHTML = res.message || `Mã ${code} không hợp lệ hoặc không áp dụng cho đơn này.`;
+          return;
+        }
+      }
+    } catch (_) {}
     const check = validateCoupon(code, r.sub, mode);
     if (check.valid) { coupon = code; e.target.code.value = ''; render(); return; }
-    coupon = null;
+    coupon = null; serverCoupon = null;
     render();
     $('#coupon-ok').hidden = true; $('#coupon').classList.add('is-error'); $('#coupon-err').hidden = false;
     $('#coupon-msg').innerHTML = check.reason;
   });
-  $('#coupon-rm').addEventListener('click', () => { coupon = null; showCoupon(); render(); });
+  $('#coupon-rm').addEventListener('click', () => { coupon = null; serverCoupon = null; showCoupon(); render(); });
   showCoupon(); render();
   // E09 theo thiết kế: mã FREESHIP đang áp dụng đã hết hạn
   if (FB.demo === 'coupon-expired') {

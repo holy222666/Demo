@@ -5,7 +5,15 @@
    Chon_ban / Thanh_toan của bản Mobile.
    ===================================================================== */
 window.FB_DAT_BAN = (function () {
-  const API_BASE = "http://localhost:8000/api/dat-ban";
+  const API_ORIGIN =
+    (window.FB && FB.api && typeof FB.api.origin === "string" && FB.api.origin) ||
+    (location.protocol === "file:" ||
+    ((location.hostname === "localhost" || location.hostname === "127.0.0.1") &&
+      location.port &&
+      location.port !== "8000")
+      ? "http://localhost:8000"
+      : "");
+  const API_BASE = `${API_ORIGIN}/api/dat-ban`;
   const IMG = "../assets/template-20261120T115451Z-1-001 - Copy/template/";
 
   /* ---------- Sơ đồ mặt bằng ----------
