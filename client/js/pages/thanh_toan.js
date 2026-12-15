@@ -289,6 +289,7 @@ document.addEventListener('fb:ready', () => {
 
   async function openPaymentModal(rawPay, payMethod, order) {
     const isVietQr = payMethod === 'vietqr';
+    const hasQr = ['vietqr', 'zalopay', 'momo'].includes(payMethod);
     let bank = (window.FB_DAT_COC && FB_DAT_COC.BANK) || {
       bankName: 'Vietcombank',
       bin: '970436',
@@ -299,7 +300,7 @@ document.addEventListener('fb:ready', () => {
     let transferContent = `${bank.transferPrefix || 'FIAB'} ${order.code}`.toUpperCase();
     let extraHtml = '';
 
-    if (isVietQr) {
+    if (hasQr) {
       try {
         const bRes = await FB.api.bankAccount();
         if (bRes && bRes.ok && bRes.accountNo) bank = bRes;
@@ -319,16 +320,20 @@ document.addEventListener('fb:ready', () => {
           </div>
           <div style="background:#f9f6f0;border:1px solid #e6dfd3;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.6;text-align:left">
             <div class="between"><span class="c-gray">Mã đơn hàng</span><strong>#${esc(order.code)}</strong></div>
-            <div class="between"><span class="c-gray">Ngân hàng</span><strong>${esc(bank.bankName)}</strong></div>
-            <div class="between"><span class="c-gray">Số tài khoản</span><strong>${esc(bank.accountNo)}</strong></div>
-            <div class="between"><span class="c-gray">Chủ tài khoản</span><strong>${esc(bank.accountName)}</strong></div>
+            ${isVietQr
+              ? `<div class="between"><span class="c-gray">Ngân hàng</span><strong>${esc(bank.bankName)}</strong></div>
+                 <div class="between"><span class="c-gray">Số tài khoản</span><strong>${esc(bank.accountNo)}</strong></div>
+                 <div class="between"><span class="c-gray">Chủ tài khoản</span><strong>${esc(bank.accountName)}</strong></div>`
+              : `<div class="between"><span class="c-gray">Ví thanh toán</span><strong>${esc(rawPay)} (hỗ trợ quét VietQR)</strong></div>
+                 <div class="between"><span class="c-gray">Người nhận</span><strong>${esc(bank.accountName)}</strong></div>`
+            }
             <div class="between"><span class="c-gray">Số tiền</span><strong class="c-wine">${money(order.total)}</strong></div>
             <div class="between" style="align-items:center;gap:8px">
               <span class="c-gray">Nội dung CK</span>
               <span><strong>${esc(transferContent)}</strong> <button type="button" data-copy-ck="${esc(transferContent)}" style="margin-left:6px;padding:2px 8px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;font-size:12px">Sao chép</button></span>
             </div>
           </div>
-          <p class="t-caption c-wine" style="margin:0;text-align:center">Vui lòng chuyển khoản đúng số tiền & nội dung rồi bấm “Tôi đã chuyển khoản”.</p>
+          <p class="t-caption c-wine" style="margin:0;text-align:center">${isVietQr ? 'Vui lòng chuyển khoản đúng số tiền & nội dung rồi bấm “Tôi đã chuyển khoản”.' : `Mở ứng dụng ${esc(rawPay)} để quét mã QR trên, sau đó bấm “Tôi đã thanh toán”.`}</p>
         </div>`;
     } else {
       transferContent = `${payMethod.toUpperCase()} ${order.code}`;
@@ -353,8 +358,8 @@ document.addEventListener('fb:ready', () => {
       icon: 'credit-card',
       tone: 'navy',
       title: `Thanh toán qua ${esc(rawPay)}`,
-      desc: isVietQr
-        ? `Quét mã VietQR bên dưới để chuyển khoản cho đơn hàng #${esc(order.code)}.`
+      desc: hasQr
+        ? `Quét mã QR bên dưới bằng ${isVietQr ? 'app ngân hàng' : esc(rawPay)} để thanh toán cho đơn hàng #${esc(order.code)}.`
         : `Xác nhận thanh toán trực tuyến cho đơn hàng #${esc(order.code)}.`,
       extra: extraHtml,
       actions: [
