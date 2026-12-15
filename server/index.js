@@ -34,7 +34,7 @@ const path = require('path');
 
 const clientPath = path.join(__dirname, '..', 'client');
 
-app.use(express.static(clientPath));
+app.use(express.static(clientPath, { index: false }));
 
 app.get('/api/health', (req, res) => {
   res.json({ status: "OK", message: "Backend Fiahesco Palace dang hoạt động!" });
