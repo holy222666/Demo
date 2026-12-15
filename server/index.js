@@ -28,9 +28,12 @@ app.set("trust proxy", 1);
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
-      "script-src": ["'self'", "https://unpkg.com"],
-      "frame-src": ["https://maps.google.com", "https://www.google.com"],
-      "img-src": ["'self'", "data:", "https://*.google.com", "https://*.tile.openstreetmap.org", "https://unpkg.com"],
+      "default-src": ["'self'"],
+      "script-src": ["'self'", "https://cdnjs.cloudflare.com", "https://unpkg.com"],
+      "style-src": ["'self'", "'unsafe-inline'", "https://cdnjs.cloudflare.com", "https://unpkg.com", "https://fonts.googleapis.com"],
+      "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
+      "frame-src": ["'self'", "https://maps.google.com", "https://www.google.com"],
+      "img-src": ["'self'", "data:", "blob:", "https://*.google.com", "https://*.googleapis.com", "https://*.gstatic.com", "https://*.tile.openstreetmap.org", "https://cdnjs.cloudflare.com", "https://unpkg.com"],
     },
   },
 }));
