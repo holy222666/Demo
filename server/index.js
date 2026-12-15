@@ -29,11 +29,20 @@ app.use(cors()); // Cho phép Frontend (từ cổng Live Server / Netlify) gọi
 app.use(express.json()); // Tự động đọc dữ liệu JSON từ req.body của các request POST/PATCH
 
 // Route kiểm tra server còn sống hay không
-app.get("/", (req, res) => {
-  res.json({
-    status: "OK",
-    message: "Backend Fiabesco Palace đang hoạt động!",
-  });
+const path = require('path');
+
+// 1. Cho phép Express phục vụ các file giao diện (HTML, CSS, JS, hình ảnh)
+// Thay 'public' bằng tên thư mục chứa file index.html của bạn (nếu nằm ngay thư mục gốc thì dùng __dirname)
+app.use(express.static(path.join(__dirname, 'public')));
+
+// 2. Đổi route kiểm tra server sang /api/health để không đè lên trang chủ
+app.get('/api/health', (req, res) => {
+  res.json({ status: "OK", message: "Backend Fiahesco Palace dang hoạt động!" });
+});
+
+// 3. Khi người dùng vào trang chủ '/', trả về file giao diện index.html
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'client', 'index.html'));
 });
 
 // Gắn toàn bộ nhánh Đặt bàn vào tiền tố /api/dat-ban
