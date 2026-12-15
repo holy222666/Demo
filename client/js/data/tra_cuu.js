@@ -64,7 +64,12 @@ window.FB_TRA_CUU = (function () {
       (b.rescheduled || 0) < MAX_RESCHEDULE,
     isLocked: (b) => b.status === "confirmed" && hoursUntil(b) < CUTOFF_H,
     canCancelOrder: (o) =>
-      ["pending_payment", "awaiting_verification", "placed", "cooking"].includes(o.status),
+      [
+        "pending_payment",
+        "awaiting_verification",
+        "placed",
+        "cooking",
+      ].includes(o.status),
     isActiveOrder: (o) =>
       ["pending_payment", "awaiting_verification", "placed", "cooking", "shipping"].includes(o.status),
   };
@@ -175,7 +180,11 @@ window.FB_TRA_CUU = (function () {
           },
         );
         const data = await res.json().catch(() => ({ ok: false }));
-        if (data.ok && data.refund === undefined && data.refundAmount !== undefined) {
+        if (
+          data.ok &&
+          data.refund === undefined &&
+          data.refundAmount !== undefined
+        ) {
           data.refund = data.refundAmount;
         }
         return { status: res.status, ...data };

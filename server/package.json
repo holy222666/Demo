@@ -4,8 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon index.js"
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "test": "node tests/test_full_backend.js",
+    "test:perf": "node tests/bench_and_recovery.js",
+    "test:lookup": "node tests/test_tra_cuu.js",
+    "test:fixes": "node tests/verify_fixes.js"
   },
   "keywords": [],
   "author": "",
