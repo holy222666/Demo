@@ -186,7 +186,7 @@ document.addEventListener('fb:ready', () => {
     if (a.dataset.act === 'addr') setTimeout(() => el.street.focus(), 50);
     if (a.dataset.act === 'pickup') setPickup(true);
     if (a.dataset.act === 'method') $('#pay-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    if (a.dataset.act === 'retry') finish();
+    if (a.dataset.act === 'retry') submitOrder();
   });
 
   const mapPayMethod = (raw) => {
