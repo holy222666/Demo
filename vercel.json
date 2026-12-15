@@ -1,0 +1,9 @@
+{
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/client/pages/trang_chu.html",
+      "permanent": false
+    }
+  ]
+}
