@@ -1,4 +1,5 @@
 require("dotenv").config();
+
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
@@ -31,7 +32,7 @@ app.use(express.json()); // Tự động đọc dữ liệu JSON từ req.body c
 
 const path = require('path');
 
-const clientPath = path.join(__dirname, 'client'); 
+const clientPath = path.join(__dirname, '..', 'client');
 
 app.use(express.static(clientPath));
 
@@ -40,9 +41,7 @@ app.get('/api/health', (req, res) => {
 });
 
 
-app.get('/', (req, res) => {
-  res.sendFile(path.join(clientPath, 'pages', 'trang_chu.html'));
-});
+app.get('/', (req, res) => res.redirect('/pages/trang_chu.html'));
 
 // Gắn toàn bộ nhánh Đặt bàn vào tiền tố /api/dat-ban
 // -> /bang-gia, /suat, /ban-trong, và POST / sẽ tự nối sau /api/dat-ban
@@ -65,6 +64,7 @@ app.use("/api", noiDungRouter);
 
 // Middleware xử lý lỗi tập trung (luôn đặt cuối cùng)
 app.use(errorHandler);
+
 
 const PORT = process.env.PORT || 8000;
 
