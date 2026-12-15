@@ -25,7 +25,15 @@ const app = express();
 app.set("trust proxy", 1);
 
 // Middleware dùng chung
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      "script-src": ["'self'", "https://unpkg.com"],
+      "frame-src": ["https://maps.google.com", "https://www.google.com"],
+      "img-src": ["'self'", "data:", "https://*.google.com", "https://*.tile.openstreetmap.org", "https://unpkg.com"],
+    },
+  },
+}));
 app.use(cors()); // Cho phép Frontend (từ cổng Live Server / Netlify) gọi sang
 app.use(express.json()); // Tự động đọc dữ liệu JSON từ req.body của các request POST/PATCH
 
