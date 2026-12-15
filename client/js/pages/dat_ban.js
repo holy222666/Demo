@@ -399,8 +399,12 @@ document.addEventListener("fb:ready", () => {
 
     const popupEl = openCustomPopup("db-pp-slot", popupHtml, "pp-box--480");
 
-    // TODO(BE): Gọi API kiểm tra trạng thái 6 suất của ngày đang chọn
-    state.slots = await API.getSlots(state.date, state.guests);
+    try {
+      state.slots = await API.getSlots(state.date, state.guests);
+    } catch (err) {
+      console.error("[dat_ban] Không tải được danh sách suất:", err);
+      state.slots = BookingData.SLOTS.map((s) => ({ id: s.id, status: "available" }));
+    }
 
     const slotsContainer = $("#db-slots", popupEl);
     if (!slotsContainer) return;

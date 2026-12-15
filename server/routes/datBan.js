@@ -52,18 +52,10 @@ function generateBookingCode() {
    ===================================================================== */
 router.get("/bang-gia", async (req, res) => {
   try {
-    // Lấy bảng giá phí giữ bàn từ table_fee_types
-    const feeResult = await pool.query(`
-      SELECT fee_type, fee_amount
-      FROM table_fee_types
-    `);
-
-    // Lấy bảng giá gói trang trí từ setup_packages
-    const packageResult = await pool.query(`
-      SELECT package_id, price
-      FROM setup_packages
-      WHERE is_active = TRUE
-    `);
+    const [feeResult, packageResult] = await Promise.all([
+      pool.query("SELECT fee_type, fee_amount FROM table_fee_types"),
+      pool.query("SELECT package_id, price FROM setup_packages WHERE is_active = TRUE"),
+    ]);
 
     const tablePrices = {};
     for (const row of feeResult.rows) {
@@ -106,43 +98,33 @@ router.get("/suat", async (req, res) => {
   try {
     await cleanupExpiredBookings();
 
-    // Lấy danh sách suất giờ đang hoạt động từ booking_slots
-    const slotsResult = await pool.query(`
-      SELECT slot_id
-      FROM booking_slots
-      WHERE is_active = TRUE
-      ORDER BY display_order ASC, start_time ASC
-    `);
+    // Gộp kiểm tra toàn bộ 6 suất trong 1 câu SQL duy nhất (tránh N+1 query)
+    const slotsResult = await pool.query(
+      `
+      SELECT
+        s.slot_id AS id,
+        CASE WHEN EXISTS (
+          SELECT 1
+          FROM restaurant_tables t
+          WHERE t.is_active = TRUE
+            AND t.seats >= $1
+            AND NOT EXISTS (
+              SELECT 1
+              FROM reservations r
+              WHERE r.table_id = t.table_id
+                AND r.res_date = $2::date
+                AND r.slot_id = s.slot_id
+                AND r.status IN ('holding', 'pending', 'confirmed')
+            )
+        ) THEN 'available' ELSE 'full' END AS status
+      FROM booking_slots s
+      WHERE s.is_active = TRUE
+      ORDER BY s.display_order ASC, s.start_time ASC
+      `,
+      [soKhach, ngay],
+    );
 
-    const slotStatuses = [];
-
-    for (const slot of slotsResult.rows) {
-      const checkFreeResult = await pool.query(
-        `
-        SELECT 1
-        FROM restaurant_tables t
-        WHERE t.is_active = TRUE
-          AND t.seats >= $1
-          AND NOT EXISTS (
-            SELECT 1
-            FROM reservations r
-            WHERE r.table_id = t.table_id
-              AND r.res_date = $2::date
-              AND r.slot_id = $3
-              AND r.status IN ('holding', 'pending', 'confirmed')
-          )
-        LIMIT 1
-        `,
-        [soKhach, ngay, slot.slot_id],
-      );
-
-      slotStatuses.push({
-        id: slot.slot_id,
-        status: checkFreeResult.rowCount > 0 ? "available" : "full",
-      });
-    }
-
-    return res.json(slotStatuses);
+    return res.json(slotsResult.rows);
   } catch (err) {
     console.error("❌ [GET /suat] Lỗi:", err.message);
     return res.status(500).json({
@@ -170,24 +152,19 @@ router.get("/ban-trong", async (req, res) => {
   try {
     await cleanupExpiredBookings();
 
-    // 1. Lấy toàn bộ mã bàn đang hoạt động từ restaurant_tables
-    const allTablesResult = await pool.query(`
-      SELECT table_id
-      FROM restaurant_tables
-      WHERE is_active = TRUE
-    `);
-
-    // 2. Lấy danh sách bàn đang có đơn hiệu lực trong bảng reservations
-    const bookedTablesResult = await pool.query(
-      `
-      SELECT table_id
-      FROM reservations
-      WHERE res_date = $1::date
-        AND slot_id = $2
-        AND status IN ('holding', 'pending', 'confirmed')
-      `,
-      [ngay, suat],
-    );
+    const [allTablesResult, bookedTablesResult] = await Promise.all([
+      pool.query("SELECT table_id FROM restaurant_tables WHERE is_active = TRUE"),
+      pool.query(
+        `
+        SELECT table_id
+        FROM reservations
+        WHERE res_date = $1::date
+          AND slot_id = $2
+          AND status IN ('holding', 'pending', 'confirmed')
+        `,
+        [ngay, suat],
+      ),
+    ]);
 
     const bookedSet = new Set(
       bookedTablesResult.rows.map((row) => row.table_id),
