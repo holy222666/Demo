@@ -313,7 +313,7 @@
   });
 
   /* ---------- API Client dùng chung (nối 1 lần cho toàn bộ trang) ---------- */
-  const API_ORIGIN = 'http://localhost:8000';
+  const API_ORIGIN = '';
   const TOKEN_KEY = 'fb_token_v1';
 
   async function apiRequest(path, { method = 'GET', body, headers = {} } = {}) {
